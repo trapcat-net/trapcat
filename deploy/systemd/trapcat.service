@@ -1,0 +1,21 @@
+[Unit]
+Description=Trapcat ban-evasion protection agent
+Documentation=https://github.com/trapcat-net/trapcat
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/trapcat run --config /etc/trapcat/config.yaml
+Restart=on-failure
+RestartSec=5
+StateDirectory=trapcat
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+# nftables blocking (later versions) needs network admin rights
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+
+[Install]
+WantedBy=multi-user.target
