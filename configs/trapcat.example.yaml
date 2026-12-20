@@ -1,0 +1,27 @@
+# Trapcat example configuration.
+# Copy to /etc/trapcat/config.yaml and adjust.
+
+protect:
+  - name: openmp        # open.mp / SA-MP game server
+    port: 7777
+    protocol: udp
+  - name: website
+    port: 443
+    protocol: tcp
+
+detection:
+  vpn_check: true       # flag VPN, proxy and datacenter IPs
+  tcp_fingerprint: true # recognise devices by their TCP/IP stack
+  similar_names: true   # flag names close to banned ones
+
+scoring:
+  flag_above: 50        # notify admins only
+  block_above: 80       # block automatically
+
+actions:
+  firewall: none        # "nftables" to block at the firewall, "none" to only log
+  notify:
+    discord_webhook: ""
+
+storage:
+  path: /var/lib/trapcat/trapcat.db

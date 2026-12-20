@@ -1,0 +1,125 @@
+// Package config loads and validates the trapcat configuration file.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// DefaultPath is where trapcat looks for its configuration when none is given.
+const DefaultPath = "/etc/trapcat/config.yaml"
+
+// Config is the whole trapcat configuration.
+type Config struct {
+	Protect   []Service `yaml:"protect"`
+	Detection Detection `yaml:"detection"`
+	Scoring   Scoring   `yaml:"scoring"`
+	Actions   Actions   `yaml:"actions"`
+	Storage   Storage   `yaml:"storage"`
+}
+
+// Service is one port that trapcat protects.
+type Service struct {
+	Name     string `yaml:"name"`
+	Port     int    `yaml:"port"`
+	Protocol string `yaml:"protocol"` // "tcp" or "udp"
+}
+
+// Detection switches individual signals on or off.
+type Detection struct {
+	VPNCheck       bool `yaml:"vpn_check"`
+	TCPFingerprint bool `yaml:"tcp_fingerprint"`
+	SimilarNames   bool `yaml:"similar_names"`
+}
+
+// Scoring sets the risk-score thresholds (0-100).
+type Scoring struct {
+	FlagAbove  int `yaml:"flag_above"`  // notify admins only
+	BlockAbove int `yaml:"block_above"` // block automatically
+}
+
+// Actions decides what trapcat does when it blocks or flags someone.
+type Actions struct {
+	Firewall string `yaml:"firewall"` // "nftables" or "none"
+	Notify   Notify `yaml:"notify"`
+}
+
+// Notify holds optional notification targets.
+type Notify struct {
+	DiscordWebhook string `yaml:"discord_webhook"`
+}
+
+// Storage is where trapcat keeps its local database.
+type Storage struct {
+	Path string `yaml:"path"`
+}
+
+// Default returns a configuration with safe defaults.
+func Default() Config {
+	return Config{
+		Detection: Detection{VPNCheck: true, TCPFingerprint: true, SimilarNames: true},
+		Scoring:   Scoring{FlagAbove: 50, BlockAbove: 80},
+		Actions:   Actions{Firewall: "none"},
+		Storage:   Storage{Path: "/var/lib/trapcat/trapcat.db"},
+	}
+}
+
+// Load reads the YAML file at path on top of the defaults and validates it.
+func Load(path string) (Config, error) {
+	cfg := Default()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return cfg, fmt.Errorf("read config: %w", err)
+	}
+	if err := yaml.Unmarshal(data, &cfg); err != nil {
+		return cfg, fmt.Errorf("parse config %s: %w", path, err)
+	}
+	if err := cfg.Validate(); err != nil {
+		return cfg, fmt.Errorf("invalid config %s: %w", path, err)
+	}
+	return cfg, nil
+}
+
+// Validate checks that the configuration makes sense.
+func (c Config) Validate() error {
+	var errs []error
+	if len(c.Protect) == 0 {
+		errs = append(errs, errors.New("protect: list at least one service"))
+	}
+	seen := map[string]bool{}
+	for i, s := range c.Protect {
+		where := fmt.Sprintf("protect[%d]", i)
+		if s.Name == "" {
+			errs = append(errs, fmt.Errorf("%s: name is required", where))
+		}
+		if s.Port < 1 || s.Port > 65535 {
+			errs = append(errs, fmt.Errorf("%s: port %d is out of range 1-65535", where, s.Port))
+		}
+		p := strings.ToLower(s.Protocol)
+		if p != "tcp" && p != "udp" {
+			errs = append(errs, fmt.Errorf("%s: protocol must be tcp or udp, got %q", where, s.Protocol))
+		}
+		key := fmt.Sprintf("%s/%d", p, s.Port)
+		if seen[key] {
+			errs = append(errs, fmt.Errorf("%s: %s is listed twice", where, key))
+		}
+		seen[key] = true
+	}
+	sc := c.Scoring
+	if sc.FlagAbove < 0 || sc.BlockAbove > 100 || sc.FlagAbove >= sc.BlockAbove {
+		errs = append(errs, fmt.Errorf("scoring: need 0 <= flag_above < block_above <= 100, got %d and %d", sc.FlagAbove, sc.BlockAbove))
+	}
+	switch c.Actions.Firewall {
+	case "nftables", "none":
+	default:
+		errs = append(errs, fmt.Errorf("actions.firewall must be nftables or none, got %q", c.Actions.Firewall))
+	}
+	if c.Storage.Path == "" {
+		errs = append(errs, errors.New("storage.path is required"))
+	}
+	return errors.Join(errs...)
+}
