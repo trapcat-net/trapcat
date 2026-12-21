@@ -7,20 +7,60 @@ users ──► [ trapcat agent ] ──► your service (game server, website, 
                │
                ├─ collects signals   network: IP, ASN, VPN/datacenter, TCP/IP fingerprint, latency
                │                     service: names, client IDs, behaviour
-               ├─ risk score 0-100   flag_above → notify admins, block_above → block
-               └─ enforcement        nftables today, eBPF/XDP later
+               ├─ risk score 0-100   above flag_above → notify admins, above block_above → block
+               └─ enforcement        nftables (planned), eBPF/XDP later
 ```
 
 ## Principles
 
 - **Self-hosted.** Data never leaves the server it protects.
 - **Privacy first.** Store hashed fingerprints, keep data for a limited time, never collect hardware serials or scan user devices.
-- **Never block on IP alone.** Shared IPs (CGNAT, mobile networks) are common, so decisions combine several signals and every block can be explained and appealed.
+- **Never block on IP alone.** Shared IPs (CGNAT, mobile networks) are common, so decisions combine several signals and every block can be explained and appealed. A ban-list match alone has weight 60, below the default block threshold of 80: it flags, it does not block.
+- **Stay available.** If one signal source fails, the others still decide. Trapcat never blocks everyone because a lookup is down.
+- **Fail loudly on config.** A feature that is configured but not available in the running build stops trapcat at startup instead of silently not protecting.
+
+## The pipeline
+
+Every connection goes through the same steps:
+
+```
+event ──► collectors ──► signals ──► scorer ──► decision ──► enforcer + notifier
+                ▲                                               │
+                └──────────────────── store ◄────────────────────┘
+```
+
+| Step | Package | What it does |
+|---|---|---|
+| Event | `internal/event` | One connection: IP, port, protocol, time, and identifiers the service knows (name, client ID) |
+| Collectors | `internal/signals` | Each `Collector` looks at an event and returns `Signal`s with a weight and a human-readable reason |
+| Scorer | `internal/score` | Adds the weights (clamped to 0-100) and returns a `Decision`: allow, flag or block, with the reasons |
+| Enforcer | `internal/enforce` | Carries out blocks. `log-only` today, nftables next |
+| Notifier | `internal/notify` | Tells admins about flags and blocks |
+| Store | `internal/store` | Bans now, fingerprints later. In-memory today, SQLite next |
+| Agent | `internal/agent` | Builds the pipeline from the config and runs events through it |
+
+Every step is a Go interface, so new signal sources, firewalls, notification
+channels and storage backends plug in without changing the rest.
 
 ## Code layout
 
-- `cmd/trapcat`: CLI entry point
-- `internal/config`: configuration
-- `internal/version`: build info
+```
+cmd/trapcat/        CLI entry point
+internal/agent/     the pipeline
+internal/config/    configuration loading and validation
+internal/enforce/   enforcers (log-only; nftables planned)
+internal/event/     the Event type
+internal/notify/    notifiers
+internal/score/     scoring and decisions
+internal/signals/   Signal type, Collector interface, ban-list collector
+internal/store/     Store interface, in-memory store
+internal/version/   build information
+```
 
-Planned packages: `internal/store` (SQLite), `internal/capture` (packet capture), `internal/fingerprint`, `internal/score`, `internal/firewall`.
+Planned packages: `internal/capture` (packet capture), `internal/fingerprint`.
+
+## Releases
+
+Each public release is a numbered **build** (Build 1, Build 2, …) with a
+semantic version tag underneath (`v0.1.0`, `v0.1.1`, …). A codename spans
+many builds: **Paw** first, then **Tom**.

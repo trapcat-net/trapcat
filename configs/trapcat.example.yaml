@@ -19,7 +19,7 @@ scoring:
   block_above: 80       # block automatically
 
 actions:
-  firewall: none        # "nftables" to block at the firewall, "none" to only log
+  firewall: none        # "none" only logs; "nftables" is planned for a later build
   notify:
     discord_webhook: ""
 

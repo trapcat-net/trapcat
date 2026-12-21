@@ -16,7 +16,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
 </p>
 
-> 🚧 **Work in progress.** v0.1 "Paw" is the first skeleton: config loading, the CLI and the agent loop. Detection is coming next.
+> 🚧 **Work in progress.** Build 1 ("Paw") is the foundation: config, CLI and the detection pipeline with risk scoring. Packet capture and firewall blocking come next.
 
 ## Why Trapcat?
 
@@ -48,12 +48,21 @@ make build
 | `trapcat check-config --config FILE` | Validate a config file |
 | `trapcat version` | Print the version |
 
+See [docs/architecture.md](docs/architecture.md) for how the pipeline works.
+
 ## Project layout
 
 ```
 cmd/trapcat/        the trapcat binary (CLI entry point)
+internal/agent/     the detection pipeline
 internal/config/    config loading and validation
-internal/version/   version information
+internal/event/     a connection attempt
+internal/signals/   evidence collectors (ban list, more coming)
+internal/score/     risk score and decisions
+internal/store/     ban storage
+internal/enforce/   blocking (log-only, nftables planned)
+internal/notify/    admin notifications
+internal/version/   version and build information
 configs/            example configuration
 deploy/systemd/     systemd service file
 docs/               architecture and design notes
@@ -62,13 +71,15 @@ assets/             logo and wordmark
 
 ## Roadmap
 
-- [x] v0.1 "Paw": project skeleton, config, CLI, agent loop
-- [ ] Ban list with local database (SQLite) and `ban` / `unban` commands
+- [x] Project skeleton: config, CLI, agent
+- [x] Detection pipeline with risk score and reasons
+- [x] Ban-list signal (in memory)
+- [ ] Ban list in a local database (SQLite) with `ban` / `unban` commands
 - [ ] nftables blocking
 - [ ] VPN / datacenter detection (ASN, public lists)
 - [ ] TCP/IP fingerprinting
 - [ ] Integration SDK for multiplayer game platforms
-- [ ] Risk score with `trapcat explain`
+- [ ] `trapcat explain` to show why a user was flagged or blocked
 - [ ] eBPF/XDP blocking, Docker image, Helm chart
 
 ## Security
