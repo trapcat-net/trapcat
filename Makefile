@@ -1,8 +1,10 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo v0.1.0-dev)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
+BUILD   ?= dev
 LDFLAGS := -s -w \
 	-X github.com/trapcat-net/trapcat/internal/version.Version=$(VERSION) \
-	-X github.com/trapcat-net/trapcat/internal/version.Commit=$(COMMIT)
+	-X github.com/trapcat-net/trapcat/internal/version.Commit=$(COMMIT) \
+	-X github.com/trapcat-net/trapcat/internal/version.Build=$(BUILD)
 
 .PHONY: build test fmt vet lint run clean
 

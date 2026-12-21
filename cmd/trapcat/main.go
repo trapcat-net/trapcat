@@ -69,7 +69,7 @@ func run(log *slog.Logger, cfg config.Config) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	log.Info("trapcat starting", "version", version.Version, "codename", version.Codename)
+	log.Info("trapcat starting", "version", version.Version, "codename", version.Codename, "build", version.Build)
 	a, err := agent.New(cfg, log)
 	if err != nil {
 		return err
