@@ -1,0 +1,142 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/netip"
+	"testing"
+	"time"
+
+	"github.com/trapcat-net/trapcat/internal/config"
+	"github.com/trapcat-net/trapcat/internal/enforce"
+	"github.com/trapcat-net/trapcat/internal/event"
+	"github.com/trapcat-net/trapcat/internal/score"
+	"github.com/trapcat-net/trapcat/internal/signals"
+	"github.com/trapcat-net/trapcat/internal/store"
+)
+
+var (
+	ctx    = context.Background()
+	banned = netip.MustParseAddr("203.0.113.7")
+	clean  = netip.MustParseAddr("198.51.100.1")
+)
+
+type fixed struct {
+	sigs []signals.Signal
+	err  error
+}
+
+func (fixed) Name() string { return "fixed" }
+func (f fixed) Collect(context.Context, event.Event) ([]signals.Signal, error) {
+	return f.sigs, f.err
+}
+
+type recorder struct{ blocks, notes int }
+
+func (r *recorder) Name() string { return "recorder" }
+func (r *recorder) Block(context.Context, event.Event, score.Decision) error {
+	r.blocks++
+	return nil
+}
+func (r *recorder) Notify(context.Context, event.Event, score.Decision) error {
+	r.notes++
+	return nil
+}
+
+func testConfig() config.Config {
+	cfg := config.Default()
+	cfg.Protect = []config.Service{{Name: "game-server", Port: 40000, Protocol: "udp"}}
+	return cfg
+}
+
+func newTestAgent(t *testing.T, extra ...signals.Collector) (*Agent, *recorder) {
+	t.Helper()
+	a, err := New(testConfig(), slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &recorder{}
+	a.Enforcer, a.Notifier = r, r
+	a.Collectors = append(a.Collectors, extra...)
+	if err := a.Store.AddBan(ctx, store.Ban{IP: banned, Reason: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	return a, r
+}
+
+func ev(ip netip.Addr) event.Event {
+	return event.Event{Time: time.Now(), IP: ip, Port: 40000, Protocol: event.UDP, Service: "game-server"}
+}
+
+func TestCleanIPIsAllowed(t *testing.T) {
+	a, r := newTestAgent(t)
+	d, err := a.Handle(ctx, ev(clean))
+	if err != nil || d.Action != score.Allow {
+		t.Fatalf("got %v %v, want allow", d.Action, err)
+	}
+	if r.blocks+r.notes != 0 {
+		t.Fatal("allowed connection should not block or notify")
+	}
+}
+
+func TestBannedIPAloneIsOnlyFlagged(t *testing.T) {
+	a, r := newTestAgent(t)
+	d, err := a.Handle(ctx, ev(banned))
+	if err != nil || d.Action != score.Flag {
+		t.Fatalf("got %v %v, want flag", d.Action, err)
+	}
+	if r.blocks != 0 || r.notes != 1 {
+		t.Fatalf("flag should notify without blocking: %+v", r)
+	}
+}
+
+func TestBannedIPPlusAnotherSignalIsBlocked(t *testing.T) {
+	a, r := newTestAgent(t, fixed{sigs: []signals.Signal{{Name: "vpn", Weight: 30, Reason: "VPN"}}})
+	d, err := a.Handle(ctx, ev(banned))
+	if err != nil || d.Action != score.Block {
+		t.Fatalf("got %v %v, want block", d.Action, err)
+	}
+	if r.blocks != 1 || r.notes != 1 {
+		t.Fatalf("block should enforce and notify: %+v", r)
+	}
+}
+
+func TestFailingCollectorDoesNotStopPipeline(t *testing.T) {
+	a, _ := newTestAgent(t, fixed{err: errors.New("source down")})
+	d, err := a.Handle(ctx, ev(banned))
+	if err != nil || d.Action != score.Flag {
+		t.Fatalf("got %v %v, want flag from the working collector", d.Action, err)
+	}
+}
+
+func TestInvalidEventIsRejected(t *testing.T) {
+	a, _ := newTestAgent(t)
+	if _, err := a.Handle(ctx, event.Event{}); err == nil {
+		t.Fatal("invalid event should be rejected")
+	}
+}
+
+func TestNewFailsForUnavailableFirewall(t *testing.T) {
+	cfg := testConfig()
+	cfg.Actions.Firewall = "nftables"
+	if _, err := New(cfg, slog.New(slog.DiscardHandler)); !errors.Is(err, enforce.ErrNotAvailable) {
+		t.Fatalf("want ErrNotAvailable, got %v", err)
+	}
+}
+
+func TestRunStopsOnCancel(t *testing.T) {
+	a, _ := newTestAgent(t)
+	c, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- a.Run(c) }()
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Run did not stop after cancel")
+	}
+}

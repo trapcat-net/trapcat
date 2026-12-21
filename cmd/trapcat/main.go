@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/trapcat-net/trapcat/internal/agent"
 	"github.com/trapcat-net/trapcat/internal/config"
 	"github.com/trapcat-net/trapcat/internal/version"
 )
@@ -64,18 +65,16 @@ func mustLoad(log *slog.Logger, args []string) config.Config {
 }
 
 // run starts the agent and waits until it is told to stop.
-// v0.1 only reports what it would protect; detection comes next.
 func run(log *slog.Logger, cfg config.Config) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	log.Info("trapcat starting", "version", version.Version, "codename", version.Codename)
-	for _, s := range cfg.Protect {
-		log.Info("protecting service", "name", s.Name, "port", s.Port, "protocol", s.Protocol)
+	a, err := agent.New(cfg, log)
+	if err != nil {
+		return err
 	}
-	log.Info("thresholds", "flag_above", cfg.Scoring.FlagAbove, "block_above", cfg.Scoring.BlockAbove, "firewall", cfg.Actions.Firewall)
-
-	<-ctx.Done()
-	log.Info("trapcat stopping")
-	return nil
+	err = a.Run(ctx)
+	log.Info("trapcat stopped")
+	return err
 }
