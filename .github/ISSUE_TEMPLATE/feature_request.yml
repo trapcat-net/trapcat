@@ -1,0 +1,31 @@
+name: Feature request
+description: Suggest an idea or an integration for Trapcat.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: For example "banned players come back on mobile data and are not detected".
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: How you imagine it working.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Detection (VPN, fingerprinting, risk score)
+        - Blocking (nftables, eBPF/XDP)
+        - Integration (game servers, websites, APIs)
+        - CLI / configuration
+        - Docs
+        - Other
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else?
