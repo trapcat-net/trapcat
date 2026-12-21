@@ -1,0 +1,35 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Work out build number and codename
+        run: |
+          echo "BUILD=$(git tag --list 'v*' --merged HEAD | wc -l | tr -d ' ')" >> "$GITHUB_ENV"
+          echo "CODENAME=$(grep -oP 'Codename\s*=\s*"\K[^"]+' internal/version/version.go)" >> "$GITHUB_ENV"
+      - name: Release notes from CHANGELOG
+        run: |
+          awk -v h="## Build ${BUILD} " 'index($0, h) == 1 {f = 1; next} /^## / {f = 0} f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          test -s "$RUNNER_TEMP/notes.md" || { echo "CHANGELOG.md has no section for Build ${BUILD}"; exit 1; }
+      - name: Test
+        run: go test ./...
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          args: release --clean --release-notes ${{ runner.temp }}/notes.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

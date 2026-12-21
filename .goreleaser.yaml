@@ -1,0 +1,38 @@
+version: 2
+project_name: trapcat
+
+builds:
+  - id: trapcat
+    main: ./cmd/trapcat
+    binary: trapcat
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, windows, darwin]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/trapcat-net/trapcat/internal/version.Version={{ .Tag }}
+      - -X github.com/trapcat-net/trapcat/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/trapcat-net/trapcat/internal/version.Build={{ .Env.BUILD }}
+      - -X github.com/trapcat-net/trapcat/internal/version.Codename={{ .Env.CODENAME }}
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+      - configs/trapcat.example.yaml
+      - deploy/systemd/trapcat.service
+
+checksum:
+  name_template: checksums.txt
+
+release:
+  name_template: "Build {{ .Env.BUILD }} · {{ .Env.CODENAME }} ({{ .Tag }})"
