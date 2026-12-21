@@ -27,7 +27,7 @@ func TestLoadExample(t *testing.T) {
 }
 
 func TestDefaultsApply(t *testing.T) {
-	p := writeFile(t, "protect:\n  - name: openmp\n    port: 7777\n    protocol: udp\n")
+	p := writeFile(t, "protect:\n  - name: game-server\n    port: 40000\n    protocol: udp\n")
 	cfg, err := Load(p)
 	if err != nil {
 		t.Fatal(err)

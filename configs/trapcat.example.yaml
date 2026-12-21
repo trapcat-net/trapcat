@@ -2,8 +2,8 @@
 # Copy to /etc/trapcat/config.yaml and adjust.
 
 protect:
-  - name: openmp        # open.mp / SA-MP game server
-    port: 7777
+  - name: game-server   # multiplayer game server
+    port: 40000
     protocol: udp
   - name: website
     port: 443

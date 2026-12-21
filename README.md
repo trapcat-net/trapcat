@@ -25,7 +25,7 @@ Most tools block an **IP address**. A banned user changes IP, turns on a VPN, an
 **Other tools block IPs. Trapcat recognizes the person behind them.** It combines network signals (TCP/IP fingerprint, ASN, VPN and datacenter ranges, latency) with service signals (names, client identifiers, behaviour) into one risk score, then flags or blocks.
 
 - **Self-hosted:** one Go binary on your own server. No account, no cloud, player data stays with you.
-- **Any service:** game servers (open.mp, FiveM, Minecraft), websites, APIs, SSH.
+- **Any service:** multiplayer game platforms and clients, websites, APIs, cloud services, SSH.
 - **Network level:** blocks with nftables (eBPF/XDP planned) before traffic reaches your service.
 
 ## Quick start (development)
@@ -67,7 +67,7 @@ assets/             logo and wordmark
 - [ ] nftables blocking
 - [ ] VPN / datacenter detection (ASN, public lists)
 - [ ] TCP/IP fingerprinting
-- [ ] open.mp integration (Pawn include)
+- [ ] Integration SDK for multiplayer game platforms
 - [ ] Risk score with `trapcat explain`
 - [ ] eBPF/XDP blocking, Docker image, Helm chart
 
