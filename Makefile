@@ -4,19 +4,22 @@ LDFLAGS := -s -w \
 	-X github.com/trapcat-net/trapcat/internal/version.Version=$(VERSION) \
 	-X github.com/trapcat-net/trapcat/internal/version.Commit=$(COMMIT)
 
-.PHONY: build test fmt vet run clean
+.PHONY: build test fmt vet lint run clean
 
 build:
 	go build -ldflags "$(LDFLAGS)" -o bin/trapcat ./cmd/trapcat
 
 test:
-	go test ./...
+	go test -race ./...
 
 fmt:
 	gofmt -w .
 
 vet:
 	go vet ./...
+
+lint:
+	go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run ./...
 
 run: build
 	./bin/trapcat run --config configs/trapcat.example.yaml

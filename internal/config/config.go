@@ -71,7 +71,7 @@ func Default() Config {
 // Load reads the YAML file at path on top of the defaults and validates it.
 func Load(path string) (Config, error) {
 	cfg := Default()
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // G304: the admin chooses the config path on purpose
 	if err != nil {
 		return cfg, fmt.Errorf("read config: %w", err)
 	}

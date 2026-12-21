@@ -84,7 +84,7 @@ func (a *Agent) Handle(ctx context.Context, ev event.Event) (score.Decision, err
 	return d, nil
 }
 
-// Run starts the agent and blocks until ctx is cancelled.
+// Run starts the agent and blocks until ctx is canceled.
 // Packet capture is not part of this build yet, so Run only reports
 // what it protects and waits.
 func (a *Agent) Run(ctx context.Context) error {
