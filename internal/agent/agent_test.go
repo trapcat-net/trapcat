@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/netip"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -44,18 +45,21 @@ func (r *recorder) Notify(context.Context, event.Event, score.Decision) error {
 	return nil
 }
 
-func testConfig() config.Config {
+func testConfig(t *testing.T) config.Config {
+	t.Helper()
 	cfg := config.Default()
 	cfg.Protect = []config.Service{{Name: "game-server", Port: 40000, Protocol: "udp"}}
+	cfg.Storage.Path = filepath.Join(t.TempDir(), "trapcat.db")
 	return cfg
 }
 
 func newTestAgent(t *testing.T, extra ...signals.Collector) (*Agent, *recorder) {
 	t.Helper()
-	a, err := New(testConfig(), slog.New(slog.DiscardHandler))
+	a, err := New(ctx, testConfig(t), slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = a.Close() })
 	r := &recorder{}
 	a.Enforcer, a.Notifier = r, r
 	a.Collectors = append(a.Collectors, extra...)
@@ -110,6 +114,37 @@ func TestFailingCollectorDoesNotStopPipeline(t *testing.T) {
 	}
 }
 
+func TestEvaluateDoesNotAct(t *testing.T) {
+	a, r := newTestAgent(t, fixed{sigs: []signals.Signal{{Name: "vpn", Weight: 30, Reason: "VPN"}}})
+	d, err := a.Evaluate(ctx, ev(banned))
+	if err != nil || d.Action != score.Block {
+		t.Fatalf("got %v %v, want block", d.Action, err)
+	}
+	if r.blocks+r.notes != 0 {
+		t.Fatalf("Evaluate must not block or notify: %+v", r)
+	}
+}
+
+func TestBansSurviveRestart(t *testing.T) {
+	cfg := testConfig(t)
+	log := slog.New(slog.DiscardHandler)
+	a, err := New(ctx, cfg, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = a.Store.AddBan(ctx, store.Ban{IP: banned})
+	_ = a.Close()
+
+	a, err = New(ctx, cfg, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = a.Close() }()
+	if d, _ := a.Evaluate(ctx, ev(banned)); d.Action != score.Flag {
+		t.Fatalf("ban should still be there after restart, got %v", d.Action)
+	}
+}
+
 func TestInvalidEventIsRejected(t *testing.T) {
 	a, _ := newTestAgent(t)
 	if _, err := a.Handle(ctx, event.Event{}); err == nil {
@@ -118,9 +153,9 @@ func TestInvalidEventIsRejected(t *testing.T) {
 }
 
 func TestNewFailsForUnavailableFirewall(t *testing.T) {
-	cfg := testConfig()
+	cfg := testConfig(t)
 	cfg.Actions.Firewall = "nftables"
-	if _, err := New(cfg, slog.New(slog.DiscardHandler)); !errors.Is(err, enforce.ErrNotAvailable) {
+	if _, err := New(ctx, cfg, slog.New(slog.DiscardHandler)); !errors.Is(err, enforce.ErrNotAvailable) {
 		t.Fatalf("want ErrNotAvailable, got %v", err)
 	}
 }

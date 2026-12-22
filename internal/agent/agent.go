@@ -29,14 +29,17 @@ type Agent struct {
 	Log        *slog.Logger
 }
 
-// New builds an agent from the configuration.
-func New(cfg config.Config, log *slog.Logger) (*Agent, error) {
+// New builds an agent from the configuration and opens its database.
+// Call Close (or Run, which closes on exit) when done.
+func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, error) {
 	enf, err := enforce.New(cfg.Actions.Firewall, log)
 	if err != nil {
 		return nil, fmt.Errorf("actions.firewall: %w", err)
 	}
-	// SQLite storage is planned; until then bans live in memory.
-	st := store.NewMemory()
+	st, err := store.OpenSQLite(ctx, cfg.Storage.Path)
+	if err != nil {
+		return nil, fmt.Errorf("storage: %w", err)
+	}
 	return &Agent{
 		Services:   cfg.Protect,
 		Store:      st,
@@ -48,12 +51,13 @@ func New(cfg config.Config, log *slog.Logger) (*Agent, error) {
 	}, nil
 }
 
-// Handle runs one connection through the pipeline and returns the decision.
+// Evaluate collects signals for ev and scores them, without blocking
+// or notifying anyone. It is what `trapcat explain` shows.
 //
 // If a collector fails, the decision is made with the signals that the
 // other collectors found, and the failure is logged. Trapcat stays
 // available rather than blocking everyone when one signal source is down.
-func (a *Agent) Handle(ctx context.Context, ev event.Event) (score.Decision, error) {
+func (a *Agent) Evaluate(ctx context.Context, ev event.Event) (score.Decision, error) {
 	if err := ev.Validate(); err != nil {
 		return score.Decision{}, err
 	}
@@ -64,7 +68,16 @@ func (a *Agent) Handle(ctx context.Context, ev event.Event) (score.Decision, err
 		}
 		a.Log.WarnContext(ctx, "some signals could not be collected", "ip", ev.IP, "err", err)
 	}
-	d := a.Scorer.Score(sigs)
+	return a.Scorer.Score(sigs), nil
+}
+
+// Handle evaluates one connection and acts on the decision: it blocks
+// and notifies as the decision says.
+func (a *Agent) Handle(ctx context.Context, ev event.Event) (score.Decision, error) {
+	d, err := a.Evaluate(ctx, ev)
+	if err != nil {
+		return d, err
+	}
 
 	switch d.Action {
 	case score.Allow:
@@ -100,11 +113,19 @@ func (a *Agent) Run(ctx context.Context) error {
 		"flag_above", a.Scorer.FlagAbove, "block_above", a.Scorer.BlockAbove)
 
 	<-ctx.Done()
-	if err := a.Store.Close(); err != nil {
-		return fmt.Errorf("close store: %w", err)
+	if err := a.Close(); err != nil {
+		return err
 	}
 	if err := context.Cause(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		return err
+	}
+	return nil
+}
+
+// Close releases the agent's resources, such as the database.
+func (a *Agent) Close() error {
+	if err := a.Store.Close(); err != nil {
+		return fmt.Errorf("close store: %w", err)
 	}
 	return nil
 }
