@@ -4,8 +4,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -25,56 +27,124 @@ Usage:
 
 Default config: ` + config.DefaultPath + "\n"
 
+// errUsage means the command line was wrong; the usage has been printed.
+var errUsage = errors.New("usage error")
+
+// env is what every command gets: where to write, and a logger.
+type env struct {
+	stdout, stderr io.Writer
+	log            *slog.Logger
+}
+
 func main() {
-	if len(os.Args) < 2 {
-		fmt.Fprint(os.Stderr, usage)
-		os.Exit(2)
-	}
-	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	os.Exit(cli(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
+}
 
-	switch os.Args[1] {
+// cli runs one trapcat command and returns the process exit code:
+// 0 on success, 1 on failure, 2 on a usage error.
+func cli(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	e := env{stdout: stdout, stderr: stderr, log: slog.New(slog.NewTextHandler(stderr, nil))}
+
+	var err error
+	switch args[0] {
 	case "version", "--version", "-v":
-		fmt.Println(version.String())
+		fmt.Fprintln(stdout, version.String())
 	case "check-config":
-		cfg := mustLoad(log, os.Args[2:])
-		fmt.Printf("config OK: %d service(s) protected\n", len(cfg.Protect))
+		err = cmdCheckConfig(e, args[1:])
 	case "run":
-		cfg := mustLoad(log, os.Args[2:])
-		if err := run(log, cfg); err != nil {
-			log.Error("trapcat stopped with an error", "err", err)
-			os.Exit(1)
-		}
+		err = cmdRun(ctx, e, args[1:])
 	case "help", "--help", "-h":
-		fmt.Print(usage)
+		fmt.Fprint(stdout, usage)
 	default:
-		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", os.Args[1], usage)
-		os.Exit(2)
+		fmt.Fprintf(stderr, "unknown command %q\n\n%s", args[0], usage)
+		return 2
+	}
+
+	switch {
+	case err == nil, errors.Is(err, flag.ErrHelp):
+		return 0
+	case errors.Is(err, errUsage):
+		return 2
+	default:
+		fmt.Fprintln(stderr, "trapcat:", err)
+		return 1
 	}
 }
 
-func mustLoad(log *slog.Logger, args []string) config.Config {
-	fs := flag.NewFlagSet("trapcat", flag.ExitOnError)
+// flags returns a flag set for a command with the common --config flag.
+func flags(e env, name string) (*flag.FlagSet, *string) {
+	fs := flag.NewFlagSet("trapcat "+name, flag.ContinueOnError)
+	fs.SetOutput(e.stderr)
 	path := fs.String("config", config.DefaultPath, "path to the config file")
-	_ = fs.Parse(args)
-	cfg, err := config.Load(*path)
-	if err != nil {
-		log.Error("could not load config", "err", err)
-		os.Exit(1)
-	}
-	return cfg
+	return fs, path
 }
 
-// run starts the agent and waits until it is told to stop.
-func run(log *slog.Logger, cfg config.Config) error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+// parse parses flags that may appear before or after positional
+// arguments, so both "ban 1.2.3.4 --reason x" and "ban --reason x 1.2.3.4"
+// work. It returns the positional arguments.
+func parse(fs *flag.FlagSet, args []string) ([]string, error) {
+	var positional []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return nil, err
+			}
+			return nil, errUsage
+		}
+		args = fs.Args()
+		if len(args) == 0 {
+			return positional, nil
+		}
+		positional = append(positional, args[0])
+		args = args[1:]
+	}
+}
+
+// loadConfig parses the command's flags, expects exactly want positional
+// arguments, and loads the config.
+func loadConfig(fs *flag.FlagSet, path *string, args []string, want int) (config.Config, []string, error) {
+	pos, err := parse(fs, args)
+	if err != nil {
+		return config.Config{}, nil, err
+	}
+	if len(pos) != want {
+		fs.Usage()
+		return config.Config{}, nil, errUsage
+	}
+	cfg, err := config.Load(*path)
+	return cfg, pos, err
+}
+
+func cmdCheckConfig(e env, args []string) error {
+	fs, path := flags(e, "check-config")
+	cfg, _, err := loadConfig(fs, path, args, 0)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(e.stdout, "config OK: %d service(s) protected\n", len(cfg.Protect))
+	return nil
+}
+
+// cmdRun starts the agent and waits until it is told to stop.
+func cmdRun(ctx context.Context, e env, args []string) error {
+	fs, path := flags(e, "run")
+	cfg, _, err := loadConfig(fs, path, args, 0)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	log.Info("trapcat starting", "version", version.Version, "codename", version.Codename, "build", version.Build)
-	a, err := agent.New(ctx, cfg, log)
+	e.log.Info("trapcat starting", "version", version.Version, "codename", version.Codename, "build", version.Build)
+	a, err := agent.New(ctx, cfg, e.log)
 	if err != nil {
 		return err
 	}
 	err = a.Run(ctx)
-	log.Info("trapcat stopped")
+	e.log.Info("trapcat stopped")
 	return err
 }
