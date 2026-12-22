@@ -26,6 +26,7 @@ Usage:
   trapcat ban IP [--reason TEXT] [--for DURATION]
                                          ban an address (forever unless --for)
   trapcat unban IP                       lift a ban
+  trapcat bans                           list active bans
   trapcat version                        print the version
 
 Default config: ` + config.DefaultPath + "\n"
@@ -64,6 +65,8 @@ func cli(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = cmdBan(ctx, e, args[1:])
 	case "unban":
 		err = cmdUnban(ctx, e, args[1:])
+	case "bans":
+		err = cmdBans(ctx, e, args[1:])
 	case "help", "--help", "-h":
 		fmt.Fprint(stdout, usage)
 	default:

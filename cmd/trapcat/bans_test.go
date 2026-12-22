@@ -61,3 +61,21 @@ func TestUnban(t *testing.T) {
 		t.Fatalf("second unban: exit %d %q", code, errOut)
 	}
 }
+
+func TestBansList(t *testing.T) {
+	cfg := testConfig(t)
+	if code, out, _ := trapcat("bans", "--config", cfg); code != 0 || out != "no active bans\n" {
+		t.Fatalf("empty: got %d %q", code, out)
+	}
+	trapcat("ban", "203.0.113.7", "--reason", "cheating", "--config", cfg)
+	trapcat("ban", "198.51.100.1", "--for", "1d", "--config", cfg)
+	code, out, _ := trapcat("bans", "--config", cfg)
+	if code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	for _, want := range []string{"IP", "203.0.113.7", "cheating", "198.51.100.1", "2 active ban(s)"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("output missing %q:\n%s", want, out)
+		}
+	}
+}

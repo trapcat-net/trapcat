@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/trapcat-net/trapcat/internal/store"
@@ -118,5 +119,41 @@ func cmdUnban(ctx context.Context, e env, args []string) error {
 		return err
 	}
 	fmt.Fprintf(e.stdout, "unbanned %s\n", ip)
+	return nil
+}
+
+func cmdBans(ctx context.Context, e env, args []string) error {
+	fs, path := flags(e, "bans")
+	fs.Usage = func() {
+		fmt.Fprintln(e.stderr, "Usage: trapcat bans [--config FILE]")
+		fs.PrintDefaults()
+	}
+	cfg, _, err := loadConfig(fs, path, args, 0)
+	if err != nil {
+		return err
+	}
+	s, err := openStore(ctx, cfg.Storage.Path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = s.Close() }()
+
+	bans, err := s.Bans(ctx)
+	if err != nil {
+		return err
+	}
+	if len(bans) == 0 {
+		fmt.Fprintln(e.stdout, "no active bans")
+		return nil
+	}
+	w := tabwriter.NewWriter(e.stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "IP\tBANNED\tEXPIRES\tREASON")
+	for _, b := range bans {
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", b.IP, b.Created.UTC().Format("2006-01-02 15:04 UTC"), formatExpiry(b), b.Reason)
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	fmt.Fprintf(e.stdout, "\n%d active ban(s)\n", len(bans))
 	return nil
 }
