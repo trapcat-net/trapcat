@@ -2,6 +2,22 @@
 
 Each release is a numbered build. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 2 · v0.1.1 · Paw
+
+### Features
+
+- Bans are stored in a local SQLite database (`storage.path`) and survive restarts
+- `trapcat ban IP [--reason TEXT] [--for DURATION]`: durations like `30m`, `12h` or `7d`
+- `trapcat unban IP` and `trapcat bans`
+- `trapcat explain IP`: shows the score, the decision and every signal with its reason, without blocking
+- The running agent sees bans added from the command line immediately
+- Flags can come before or after the IP address
+
+### Changes
+
+- Requires Go 1.26 to build from source
+- Database schema migrations run automatically on start; a database from a newer build is refused instead of damaged
+
 ## Build 1 · v0.1.0 · Paw
 
 ### Features

@@ -36,11 +36,22 @@ event ──► collectors ──► signals ──► scorer ──► decision
 | Scorer | `internal/score` | Adds the weights (clamped to 0-100) and returns a `Decision`: allow, flag or block, with the reasons |
 | Enforcer | `internal/enforce` | Carries out blocks. `log-only` today, nftables next |
 | Notifier | `internal/notify` | Tells admins about flags and blocks |
-| Store | `internal/store` | Bans now, fingerprints later. In-memory today, SQLite next |
+| Store | `internal/store` | Bans now, fingerprints later. SQLite on disk, plus an in-memory store for tests |
 | Agent | `internal/agent` | Builds the pipeline from the config and runs events through it |
 
 Every step is a Go interface, so new signal sources, firewalls, notification
 channels and storage backends plug in without changing the rest.
+
+`Agent.Evaluate` runs the pipeline up to the decision without acting on it;
+`trapcat explain` uses it. `Agent.Handle` evaluates and then blocks or notifies.
+
+## Storage
+
+Bans live in one SQLite file (`storage.path`). The agent and CLI commands
+such as `trapcat ban` open the same file, so a new ban applies to the next
+connection without restarting the agent. The schema version is kept in
+SQLite's `user_version`; migrations run on start, and a database written by
+a newer build is refused rather than modified.
 
 ## Code layout
 
@@ -53,7 +64,7 @@ internal/event/     the Event type
 internal/notify/    notifiers
 internal/score/     scoring and decisions
 internal/signals/   Signal type, Collector interface, ban-list collector
-internal/store/     Store interface, in-memory store
+internal/store/     Store interface, SQLite and in-memory stores, schema migrations
 internal/version/   build information
 ```
 

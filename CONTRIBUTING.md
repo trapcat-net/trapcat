@@ -4,7 +4,7 @@ Thanks for helping! Trapcat is in early development, so ideas and bug reports ar
 
 ## Getting started
 
-1. Install Go 1.24 or newer.
+1. Install Go 1.26 or newer.
 2. Fork and clone the repo, then run `go mod tidy` once.
 3. Make your change on a new branch.
 4. Run `make fmt test` before you push.

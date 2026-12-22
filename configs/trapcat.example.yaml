@@ -24,4 +24,4 @@ actions:
     discord_webhook: ""
 
 storage:
-  path: /var/lib/trapcat/trapcat.db
+  path: /var/lib/trapcat/trapcat.db   # SQLite database for bans

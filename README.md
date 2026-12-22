@@ -16,7 +16,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
 </p>
 
-> 🚧 **Work in progress.** Build 1 ("Paw") is the foundation: config, CLI and the detection pipeline with risk scoring. Packet capture and firewall blocking come next.
+> 🚧 **Work in progress.** The detection pipeline, risk scoring and ban management work today. VPN detection, packet capture and firewall blocking come next.
 
 ## Why Trapcat?
 
@@ -40,13 +40,37 @@ make build
 ./bin/trapcat run --config configs/trapcat.example.yaml
 ```
 
+The example config stores its database in `/var/lib/trapcat/`. For local testing, point `storage.path` at a folder you can write to.
+
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `trapcat run --config FILE` | Start the agent |
-| `trapcat check-config --config FILE` | Validate a config file |
-| `trapcat version` | Print the version |
+| `trapcat run` | Start the agent |
+| `trapcat check-config` | Validate a config file |
+| `trapcat ban IP [--reason TEXT] [--for 7d]` | Ban an address, forever or for a while |
+| `trapcat unban IP` | Lift a ban |
+| `trapcat bans` | List active bans |
+| `trapcat explain IP [--service NAME]` | Show the risk score and the reason behind it, without blocking |
+| `trapcat version` | Print the version and build |
+
+Every command takes `--config FILE` (default `/etc/trapcat/config.yaml`). Bans are stored in a local SQLite database at `storage.path`, so they survive restarts, and the running agent sees new bans immediately.
+
+```console
+$ trapcat ban 203.0.113.7 --reason "ban evasion"
+banned 203.0.113.7, expires: never
+
+$ trapcat explain 203.0.113.7
+IP:        203.0.113.7
+Service:   game-server (udp/40000)
+Score:     60 / 100
+Decision:  FLAG  (flag above 50, block above 80)
+
+Signals:
+  +60  banned_ip  IP 203.0.113.7 is on the ban list (ban evasion)
+```
+
+A ban-list match alone flags but never blocks: IPs are shared, so blocking needs more than one signal.
 
 See [docs/architecture.md](docs/architecture.md) for how the pipeline works.
 
@@ -73,13 +97,12 @@ assets/             logo and wordmark
 
 - [x] Project skeleton: config, CLI, agent
 - [x] Detection pipeline with risk score and reasons
-- [x] Ban-list signal (in memory)
-- [ ] Ban list in a local database (SQLite) with `ban` / `unban` commands
+- [x] Ban list in a local database (SQLite) with `ban` / `unban` / `bans`
+- [x] `trapcat explain` to show why a user was flagged or blocked
 - [ ] nftables blocking
 - [ ] VPN / datacenter detection (ASN, public lists)
 - [ ] TCP/IP fingerprinting
 - [ ] Integration SDK for multiplayer game platforms
-- [ ] `trapcat explain` to show why a user was flagged or blocked
 - [ ] eBPF/XDP blocking, Docker image, Helm chart
 
 ## Security
