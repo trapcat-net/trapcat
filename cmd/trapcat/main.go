@@ -23,6 +23,8 @@ const usage = `Trapcat: stops banned users from coming back.
 Usage:
   trapcat run          [--config FILE]   start the agent
   trapcat check-config [--config FILE]   validate a config file and exit
+  trapcat ban IP [--reason TEXT] [--for DURATION]
+                                         ban an address (forever unless --for)
   trapcat version                        print the version
 
 Default config: ` + config.DefaultPath + "\n"
@@ -57,6 +59,8 @@ func cli(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = cmdCheckConfig(e, args[1:])
 	case "run":
 		err = cmdRun(ctx, e, args[1:])
+	case "ban":
+		err = cmdBan(ctx, e, args[1:])
 	case "help", "--help", "-h":
 		fmt.Fprint(stdout, usage)
 	default:

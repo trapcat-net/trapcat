@@ -1,0 +1,51 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestParseDuration(t *testing.T) {
+	cases := map[string]time.Duration{
+		"":    0,
+		"30m": 30 * time.Minute,
+		"12h": 12 * time.Hour,
+		"7d":  7 * 24 * time.Hour,
+	}
+	for in, want := range cases {
+		if got, err := parseDuration(in); err != nil || got != want {
+			t.Fatalf("parseDuration(%q) = %v %v, want %v", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"x", "0d", "-1d", "-5h", "d"} {
+		if _, err := parseDuration(bad); err == nil {
+			t.Fatalf("parseDuration(%q) should fail", bad)
+		}
+	}
+}
+
+func TestBan(t *testing.T) {
+	cfg := testConfig(t)
+	code, out, errOut := trapcat("ban", "203.0.113.7", "--reason", "cheating", "--config", cfg)
+	if code != 0 || !strings.Contains(out, "banned 203.0.113.7, expires: never") {
+		t.Fatalf("got %d %q %q", code, out, errOut)
+	}
+	code, out, _ = trapcat("ban", "--for", "7d", "--config", cfg, "2001:db8::1")
+	if code != 0 || strings.Contains(out, "never") {
+		t.Fatalf("timed ban: got %d %q", code, out)
+	}
+}
+
+func TestBanErrors(t *testing.T) {
+	cfg := testConfig(t)
+	if code, _, _ := trapcat("ban", "--config", cfg); code != 2 {
+		t.Fatalf("missing IP: exit %d, want 2", code)
+	}
+	if code, _, errOut := trapcat("ban", "not-an-ip", "--config", cfg); code != 1 || !strings.Contains(errOut, "not an IP") {
+		t.Fatalf("bad IP: exit %d %q", code, errOut)
+	}
+	if code, _, _ := trapcat("ban", "203.0.113.7", "--for", "soon", "--config", cfg); code != 1 {
+		t.Fatalf("bad duration: exit %d, want 1", code)
+	}
+}

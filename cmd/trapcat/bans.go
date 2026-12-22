@@ -1,0 +1,91 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"net/netip"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/trapcat-net/trapcat/internal/store"
+)
+
+// openStore loads the config and opens its database.
+func openStore(ctx context.Context, cfgPath string) (*store.SQLite, error) {
+	return store.OpenSQLite(ctx, cfgPath)
+}
+
+// parseIP accepts an IPv4 or IPv6 address.
+func parseIP(s string) (netip.Addr, error) {
+	ip, err := netip.ParseAddr(s)
+	if err != nil {
+		return netip.Addr{}, fmt.Errorf("%q is not an IP address", s)
+	}
+	return ip.Unmap(), nil
+}
+
+// parseDuration is time.ParseDuration plus a "d" suffix for days,
+// so "7d" and "36h" both work. An empty string means forever (0).
+func parseDuration(s string) (time.Duration, error) {
+	if s == "" {
+		return 0, nil
+	}
+	if days, ok := strings.CutSuffix(s, "d"); ok {
+		n, err := strconv.Atoi(days)
+		if err != nil || n <= 0 {
+			return 0, fmt.Errorf("invalid duration %q", s)
+		}
+		return time.Duration(n) * 24 * time.Hour, nil
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("invalid duration %q (use e.g. 30m, 12h or 7d)", s)
+	}
+	return d, nil
+}
+
+func formatExpiry(b store.Ban) string {
+	if b.Expires.IsZero() {
+		return "never"
+	}
+	return b.Expires.UTC().Format("2006-01-02 15:04 UTC")
+}
+
+func cmdBan(ctx context.Context, e env, args []string) error {
+	fs, path := flags(e, "ban")
+	reason := fs.String("reason", "", "why the user is banned")
+	forDur := fs.String("for", "", "ban duration, e.g. 12h or 7d (default: forever)")
+	fs.Usage = func() {
+		fmt.Fprintln(e.stderr, "Usage: trapcat ban [--reason TEXT] [--for DURATION] [--config FILE] IP")
+		fs.PrintDefaults()
+	}
+	cfg, pos, err := loadConfig(fs, path, args, 1)
+	if err != nil {
+		return err
+	}
+	ip, err := parseIP(pos[0])
+	if err != nil {
+		return err
+	}
+	d, err := parseDuration(*forDur)
+	if err != nil {
+		return err
+	}
+
+	s, err := openStore(ctx, cfg.Storage.Path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = s.Close() }()
+
+	b := store.Ban{IP: ip, Reason: *reason, Created: time.Now()}
+	if d > 0 {
+		b.Expires = b.Created.Add(d)
+	}
+	if err := s.AddBan(ctx, b); err != nil {
+		return err
+	}
+	fmt.Fprintf(e.stdout, "banned %s, expires: %s\n", ip, formatExpiry(b))
+	return nil
+}
