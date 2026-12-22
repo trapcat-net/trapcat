@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"strconv"
@@ -11,9 +12,9 @@ import (
 	"github.com/trapcat-net/trapcat/internal/store"
 )
 
-// openStore loads the config and opens its database.
-func openStore(ctx context.Context, cfgPath string) (*store.SQLite, error) {
-	return store.OpenSQLite(ctx, cfgPath)
+// openStore opens the database at dbPath (storage.path in the config).
+func openStore(ctx context.Context, dbPath string) (*store.SQLite, error) {
+	return store.OpenSQLite(ctx, dbPath)
 }
 
 // parseIP accepts an IPv4 or IPv6 address.
@@ -87,5 +88,35 @@ func cmdBan(ctx context.Context, e env, args []string) error {
 		return err
 	}
 	fmt.Fprintf(e.stdout, "banned %s, expires: %s\n", ip, formatExpiry(b))
+	return nil
+}
+
+func cmdUnban(ctx context.Context, e env, args []string) error {
+	fs, path := flags(e, "unban")
+	fs.Usage = func() {
+		fmt.Fprintln(e.stderr, "Usage: trapcat unban [--config FILE] IP")
+		fs.PrintDefaults()
+	}
+	cfg, pos, err := loadConfig(fs, path, args, 1)
+	if err != nil {
+		return err
+	}
+	ip, err := parseIP(pos[0])
+	if err != nil {
+		return err
+	}
+	s, err := openStore(ctx, cfg.Storage.Path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = s.Close() }()
+
+	if err := s.RemoveBan(ctx, ip); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return fmt.Errorf("%s is not banned", ip)
+		}
+		return err
+	}
+	fmt.Fprintf(e.stdout, "unbanned %s\n", ip)
 	return nil
 }

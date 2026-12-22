@@ -25,6 +25,7 @@ Usage:
   trapcat check-config [--config FILE]   validate a config file and exit
   trapcat ban IP [--reason TEXT] [--for DURATION]
                                          ban an address (forever unless --for)
+  trapcat unban IP                       lift a ban
   trapcat version                        print the version
 
 Default config: ` + config.DefaultPath + "\n"
@@ -61,6 +62,8 @@ func cli(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = cmdRun(ctx, e, args[1:])
 	case "ban":
 		err = cmdBan(ctx, e, args[1:])
+	case "unban":
+		err = cmdUnban(ctx, e, args[1:])
 	case "help", "--help", "-h":
 		fmt.Fprint(stdout, usage)
 	default:

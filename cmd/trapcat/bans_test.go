@@ -49,3 +49,15 @@ func TestBanErrors(t *testing.T) {
 		t.Fatalf("bad duration: exit %d, want 1", code)
 	}
 }
+
+func TestUnban(t *testing.T) {
+	cfg := testConfig(t)
+	trapcat("ban", "203.0.113.7", "--config", cfg)
+	if code, out, _ := trapcat("unban", "203.0.113.7", "--config", cfg); code != 0 || out != "unbanned 203.0.113.7\n" {
+		t.Fatalf("got %d %q", code, out)
+	}
+	code, _, errOut := trapcat("unban", "203.0.113.7", "--config", cfg)
+	if code != 1 || !strings.Contains(errOut, "is not banned") {
+		t.Fatalf("second unban: exit %d %q", code, errOut)
+	}
+}
