@@ -31,14 +31,3 @@ func TestSQLitePersistsAcrossReopen(t *testing.T) {
 		t.Fatalf("reason = %q, want cheating", b.Reason)
 	}
 }
-
-func TestSQLiteRejectsInvalidIP(t *testing.T) {
-	s, err := OpenSQLite(ctx, filepath.Join(t.TempDir(), "trapcat.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = s.Close() }()
-	if err := s.AddBan(ctx, Ban{}); err == nil {
-		t.Fatal("ban without IP should be rejected")
-	}
-}

@@ -3,6 +3,7 @@ package store
 import (
 	"cmp"
 	"context"
+	"errors"
 	"net/netip"
 	"slices"
 	"sync"
@@ -27,6 +28,9 @@ func NewMemory() *Memory {
 func key(ip netip.Addr) netip.Addr { return ip.Unmap() }
 
 func (m *Memory) AddBan(_ context.Context, b Ban) error {
+	if !b.IP.IsValid() {
+		return errors.New("store: ban needs a valid IP")
+	}
 	b.IP = key(b.IP)
 	if b.Created.IsZero() {
 		b.Created = m.now()
