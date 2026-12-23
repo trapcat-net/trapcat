@@ -41,10 +41,10 @@ func TestValidateErrors(t *testing.T) {
 	cases := map[string]string{
 		"no services":    "protect: []\n",
 		"bad port":       "protect:\n  - {name: a, port: 70000, protocol: udp}\n",
-		"bad protocol":   "protect:\n  - {name: a, port: 7777, protocol: icmp}\n",
-		"duplicate":      "protect:\n  - {name: a, port: 7777, protocol: udp}\n  - {name: b, port: 7777, protocol: udp}\n",
-		"bad thresholds": "protect:\n  - {name: a, port: 7777, protocol: udp}\nscoring: {flag_above: 90, block_above: 80}\n",
-		"bad firewall":   "protect:\n  - {name: a, port: 7777, protocol: udp}\nactions: {firewall: iptables}\n",
+		"bad protocol":   "protect:\n  - {name: a, port: 40000, protocol: icmp}\n",
+		"duplicate":      "protect:\n  - {name: a, port: 40000, protocol: udp}\n  - {name: b, port: 40000, protocol: udp}\n",
+		"bad thresholds": "protect:\n  - {name: a, port: 40000, protocol: udp}\nscoring: {flag_above: 90, block_above: 80}\n",
+		"bad firewall":   "protect:\n  - {name: a, port: 40000, protocol: udp}\nactions: {firewall: iptables}\n",
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
