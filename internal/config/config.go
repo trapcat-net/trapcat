@@ -4,7 +4,10 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -31,9 +34,38 @@ type Service struct {
 
 // Detection switches individual signals on or off.
 type Detection struct {
-	VPNCheck       bool `yaml:"vpn_check"`
-	TCPFingerprint bool `yaml:"tcp_fingerprint"`
-	SimilarNames   bool `yaml:"similar_names"`
+	VPNCheck       bool   `yaml:"vpn_check"` // use the IP lists below
+	TCPFingerprint bool   `yaml:"tcp_fingerprint"`
+	SimilarNames   bool   `yaml:"similar_names"`
+	ListsDir       string `yaml:"lists_dir"` // where downloaded lists are kept
+	Lists          []List `yaml:"lists"`
+}
+
+// List is one downloadable list of IP ranges, such as VPN or Tor exits.
+type List struct {
+	Name   string   `yaml:"name"`   // short name, also the file name
+	Weight int      `yaml:"weight"` // added to the risk score on a match
+	URLs   []string `yaml:"urls"`   // https sources, combined into one list
+}
+
+// Path returns where the list is stored inside dir.
+func (l List) Path(dir string) string {
+	return filepath.Join(dir, l.Name+".txt")
+}
+
+// DefaultLists are the public lists trapcat uses unless the config
+// names its own. VPN and datacenter lists: X4BNet/lists_vpn (MIT),
+// built from IPLocate.io ASN data (CC BY-SA 4.0). Tor exits: the Tor Project.
+//
+// No list blocks on its own: the weights stay below the flag threshold,
+// so they only tip the score when another signal, such as a ban, agrees.
+func DefaultLists() []List {
+	const x4b = "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/"
+	return []List{
+		{Name: "vpn", Weight: 25, URLs: []string{x4b + "vpn/ipv4.txt", x4b + "vpn/ipv6.txt"}},
+		{Name: "datacenter", Weight: 20, URLs: []string{x4b + "datacenter/ipv4.txt", x4b + "datacenter/ipv6.txt"}},
+		{Name: "tor", Weight: 30, URLs: []string{"https://check.torproject.org/torbulkexitlist"}},
+	}
 }
 
 // Scoring sets the risk-score thresholds (0-100).
@@ -61,7 +93,11 @@ type Storage struct {
 // Default returns a configuration with safe defaults.
 func Default() Config {
 	return Config{
-		Detection: Detection{VPNCheck: true, TCPFingerprint: true, SimilarNames: true},
+		Detection: Detection{
+			VPNCheck: true, TCPFingerprint: true, SimilarNames: true,
+			ListsDir: "/var/lib/trapcat/lists",
+			Lists:    DefaultLists(),
+		},
 		Scoring:   Scoring{FlagAbove: 50, BlockAbove: 80},
 		Actions:   Actions{Firewall: "none"},
 		Storage:   Storage{Path: "/var/lib/trapcat/trapcat.db"},
@@ -109,6 +145,7 @@ func (c Config) Validate() error {
 		}
 		seen[key] = true
 	}
+	errs = append(errs, c.Detection.validate()...)
 	sc := c.Scoring
 	if sc.FlagAbove < 0 || sc.BlockAbove > 100 || sc.FlagAbove >= sc.BlockAbove {
 		errs = append(errs, fmt.Errorf("scoring: need 0 <= flag_above < block_above <= 100, got %d and %d", sc.FlagAbove, sc.BlockAbove))
@@ -122,4 +159,40 @@ func (c Config) Validate() error {
 		errs = append(errs, errors.New("storage.path is required"))
 	}
 	return errors.Join(errs...)
+}
+
+// listName keeps list names safe to use as file names.
+var listName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+
+func (d Detection) validate() []error {
+	if !d.VPNCheck {
+		return nil
+	}
+	var errs []error
+	if d.ListsDir == "" {
+		errs = append(errs, errors.New("detection.lists_dir is required when vpn_check is on"))
+	}
+	seen := map[string]bool{}
+	for i, l := range d.Lists {
+		where := fmt.Sprintf("detection.lists[%d]", i)
+		if !listName.MatchString(l.Name) {
+			errs = append(errs, fmt.Errorf("%s: name %q must be lowercase letters, digits, - or _", where, l.Name))
+		}
+		if seen[l.Name] {
+			errs = append(errs, fmt.Errorf("%s: list %q is defined twice", where, l.Name))
+		}
+		seen[l.Name] = true
+		if l.Weight < -100 || l.Weight > 100 {
+			errs = append(errs, fmt.Errorf("%s: weight %d is out of range -100..100", where, l.Weight))
+		}
+		if len(l.URLs) == 0 {
+			errs = append(errs, fmt.Errorf("%s: list at least one URL", where))
+		}
+		for _, raw := range l.URLs {
+			if u, err := url.Parse(raw); err != nil || u.Scheme != "https" || u.Host == "" {
+				errs = append(errs, fmt.Errorf("%s: %q must be an https:// URL", where, raw))
+			}
+		}
+	}
+	return errs
 }
