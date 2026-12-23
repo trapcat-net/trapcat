@@ -44,28 +44,26 @@ func loadLists(cfg config.Detection, log *slog.Logger) []*watchedList {
 }
 
 // reload loads the file again if it changed since the last load.
-// It reports whether a new version was loaded.
-func (w *watchedList) reload(log *slog.Logger) bool {
+func (w *watchedList) reload(log *slog.Logger) {
 	info, err := os.Stat(w.path)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			log.Warn("cannot read IP list", "list", w.c.List(), "err", err)
 		}
-		return false
+		return
 	}
 	if info.ModTime().Equal(w.mod) {
-		return false
+		return
 	}
 	set, st, err := iplist.LoadFile(w.path)
 	if err != nil {
 		// Keep using the version already loaded.
 		log.Warn("cannot load IP list; keeping the previous version", "list", w.c.List(), "err", err)
-		return false
+		return
 	}
 	w.c.Replace(set)
 	w.mod = info.ModTime()
 	log.Info("IP list loaded", "list", w.c.List(), "ranges", st.Ranges, "skipped_lines", st.Skipped)
-	return true
 }
 
 // ReloadLists picks up list files that changed on disk.
