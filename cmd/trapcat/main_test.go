@@ -10,13 +10,15 @@ import (
 	"testing"
 )
 
-// testConfig writes a valid config whose database lives in a temp dir.
-func testConfig(t *testing.T) string {
+// testConfig writes a valid config whose database and lists live in a
+// temp dir. extra is appended to the YAML.
+func testConfig(t *testing.T, extra ...string) string {
 	t.Helper()
 	dir := t.TempDir()
-	db := filepath.ToSlash(filepath.Join(dir, "trapcat.db"))
+	slash := filepath.ToSlash(dir)
 	cfg := "protect:\n  - name: game-server\n    port: 40000\n    protocol: udp\n" +
-		"storage:\n  path: " + db + "\n"
+		"storage:\n  path: " + slash + "/trapcat.db\n" +
+		"detection:\n  lists_dir: " + slash + "/lists\n" + strings.Join(extra, "")
 	path := filepath.Join(dir, "config.yaml")
 	if err := os.WriteFile(path, []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
