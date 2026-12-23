@@ -16,7 +16,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
 </p>
 
-> 🚧 **Work in progress.** The detection pipeline, risk scoring and ban management work today. VPN detection, packet capture and firewall blocking come next.
+> 🚧 **Work in progress.** Risk scoring, ban management and VPN / datacenter / Tor detection work today. Packet capture, fingerprinting and firewall blocking come next.
 
 ## Why Trapcat?
 
@@ -40,7 +40,7 @@ make build
 ./bin/trapcat run --config configs/trapcat.example.yaml
 ```
 
-The example config stores its database in `/var/lib/trapcat/`. For local testing, point `storage.path` at a folder you can write to.
+The example config stores its data in `/var/lib/trapcat/`. For local testing, point `storage.path` and `detection.lists_dir` at a folder you can write to.
 
 ## Commands
 
@@ -52,6 +52,8 @@ The example config stores its database in `/var/lib/trapcat/`. For local testing
 | `trapcat unban IP` | Lift a ban |
 | `trapcat bans` | List active bans |
 | `trapcat explain IP [--service NAME]` | Show the risk score and the reason behind it, without blocking |
+| `trapcat lists` | Show the VPN, datacenter and Tor lists and when they were updated |
+| `trapcat lists update` | Download the latest lists |
 | `trapcat version` | Print the version and build |
 
 Every command takes `--config FILE` (default `/etc/trapcat/config.yaml`). Bans are stored in a local SQLite database at `storage.path`, so they survive restarts, and the running agent sees new bans immediately.
@@ -72,6 +74,31 @@ Signals:
 
 A ban-list match alone flags but never blocks: IPs are shared, so blocking needs more than one signal.
 
+## VPN, datacenter and Tor detection
+
+Trapcat downloads public lists of VPN, datacenter and Tor exit ranges and checks every connection against them. Run `trapcat lists update` once after installing; the included systemd timer (`trapcat-lists.timer`) then refreshes them daily, and a running agent picks up new lists within a minute.
+
+| List | Default weight | Source |
+|---|---|---|
+| `vpn` | +25 | [X4BNet/lists_vpn](https://github.com/X4BNet/lists_vpn) |
+| `datacenter` | +20 | [X4BNet/lists_vpn](https://github.com/X4BNet/lists_vpn) |
+| `tor` | +30 | [Tor Project exit list](https://check.torproject.org/torbulkexitlist) |
+
+**No list blocks on its own.** Many honest users have a VPN, so a list match only adds to the score. Together with another signal, it tips the decision:
+
+```console
+$ trapcat explain 2.26.8.1
+Score:     100 / 100
+Decision:  BLOCK  (flag above 50, block above 80)
+
+Signals:
+  +60  banned_ip   IP 2.26.8.1 is on the ban list (ban evasion)
+  +25  vpn         IP 2.26.8.1 is on the vpn list
+  +20  datacenter  IP 2.26.8.1 is on the datacenter list
+```
+
+Want to block every VPN? Raise its weight above `block_above` in the config. You can also add your own lists: any https URL with one IP or CIDR per line.
+
 See [docs/architecture.md](docs/architecture.md) for how the pipeline works.
 
 ## Project layout
@@ -81,14 +108,15 @@ cmd/trapcat/        the trapcat binary (CLI entry point)
 internal/agent/     the detection pipeline
 internal/config/    config loading and validation
 internal/event/     a connection attempt
-internal/signals/   evidence collectors (ban list, more coming)
+internal/signals/   evidence collectors (ban list, IP lists)
+internal/iplist/    fast IP range lists, downloading and loading
 internal/score/     risk score and decisions
 internal/store/     ban storage
 internal/enforce/   blocking (log-only, nftables planned)
 internal/notify/    admin notifications
 internal/version/   version and build information
 configs/            example configuration
-deploy/systemd/     systemd service file
+deploy/systemd/     systemd service and list-update timer
 docs/               architecture and design notes
 assets/             logo and wordmark
 ```
@@ -99,11 +127,15 @@ assets/             logo and wordmark
 - [x] Detection pipeline with risk score and reasons
 - [x] Ban list in a local database (SQLite) with `ban` / `unban` / `bans`
 - [x] `trapcat explain` to show why a user was flagged or blocked
+- [x] VPN, datacenter and Tor detection from public lists
 - [ ] nftables blocking
-- [ ] VPN / datacenter detection (ASN, public lists)
 - [ ] TCP/IP fingerprinting
 - [ ] Integration SDK for multiplayer game platforms
 - [ ] eBPF/XDP blocking, Docker image, Helm chart
+
+## Credits
+
+VPN and datacenter lists by [X4BNet/lists_vpn](https://github.com/X4BNet/lists_vpn) (MIT), built from [IPLocate.io](https://www.iplocate.io) ASN data (CC BY-SA 4.0). Tor exit list by [the Tor Project](https://www.torproject.org). Trapcat does not ship these lists; each server downloads them from the source.
 
 ## Security
 

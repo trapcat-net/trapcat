@@ -2,6 +2,22 @@
 
 Each release is a numbered build. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 3 · v0.1.2 · Paw
+
+### Features
+
+- VPN, datacenter and Tor detection from public lists (X4BNet/lists_vpn, Tor Project)
+- `trapcat lists` shows each list, its weight and when it was updated
+- `trapcat lists update` downloads the lists over https, validates them and keeps the old version if anything fails
+- The running agent reloads changed lists within a minute, without a restart
+- Weights per list (`vpn` +25, `datacenter` +20, `tor` +30), and your own lists in the config
+- systemd timer `trapcat-lists.timer` refreshes the lists daily
+
+### Notes
+
+- A list match alone never flags or blocks. A banned IP that comes back on a VPN is blocked (60 + 25 = 85).
+- `trapcat explain` shows list matches with their weight
+
 ## Build 2 · v0.1.1 · Paw
 
 ### Features

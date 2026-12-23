@@ -32,7 +32,7 @@ event ──► collectors ──► signals ──► scorer ──► decision
 | Step | Package | What it does |
 |---|---|---|
 | Event | `internal/event` | One connection: IP, port, protocol, time, and identifiers the service knows (name, client ID) |
-| Collectors | `internal/signals` | Each `Collector` looks at an event and returns `Signal`s with a weight and a human-readable reason |
+| Collectors | `internal/signals` | Each `Collector` looks at an event and returns `Signal`s with a weight and a human-readable reason. Today: the ban list, and VPN / datacenter / Tor IP lists |
 | Scorer | `internal/score` | Adds the weights (clamped to 0-100) and returns a `Decision`: allow, flag or block, with the reasons |
 | Enforcer | `internal/enforce` | Carries out blocks. `log-only` today, nftables next |
 | Notifier | `internal/notify` | Tells admins about flags and blocks |
@@ -53,6 +53,21 @@ connection without restarting the agent. The schema version is kept in
 SQLite's `user_version`; migrations run on start, and a database written by
 a newer build is refused rather than modified.
 
+## IP lists
+
+VPN, datacenter and Tor lists are plain text files, one IP or CIDR per line,
+in `detection.lists_dir`. `trapcat lists update` downloads them over https
+(max 64 MiB per source), checks that the result contains addresses, and
+replaces the file atomically, so a failed download keeps the old list.
+
+In memory each list is a sorted slice of merged ranges per address family;
+a lookup is one binary search (about 140 ns for 50,000 ranges). The agent
+checks the files once a minute and swaps in a new version without locking
+the hot path. A list that is missing is skipped with a warning.
+
+List weights stay below the flag threshold by default: a VPN is a reason
+to look closer, not proof of ban evasion.
+
 ## Code layout
 
 ```
@@ -61,9 +76,10 @@ internal/agent/     the pipeline
 internal/config/    configuration loading and validation
 internal/enforce/   enforcers (log-only; nftables planned)
 internal/event/     the Event type
+internal/iplist/    IP range sets, list files and downloads
 internal/notify/    notifiers
 internal/score/     scoring and decisions
-internal/signals/   Signal type, Collector interface, ban-list collector
+internal/signals/   Signal type, Collector interface, ban-list and IP-list collectors
 internal/store/     Store interface, SQLite and in-memory stores, schema migrations
 internal/version/   build information
 ```

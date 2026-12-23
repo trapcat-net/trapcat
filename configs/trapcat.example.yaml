@@ -10,7 +10,15 @@ protect:
     protocol: tcp
 
 detection:
-  vpn_check: true       # flag VPN, proxy and datacenter IPs
+  vpn_check: true       # check VPN, datacenter and Tor lists
+  lists_dir: /var/lib/trapcat/lists   # run `trapcat lists update` to download
+  # Default lists: vpn (+25), datacenter (+20), tor (+30). To change a
+  # weight or add your own list, list them all here, for example:
+  # lists:
+  #   - name: vpn
+  #     weight: 90        # above block_above: block every VPN
+  #     urls:
+  #       - https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv4.txt
   tcp_fingerprint: true # recognise devices by their TCP/IP stack
   similar_names: true   # flag names close to banned ones
 
