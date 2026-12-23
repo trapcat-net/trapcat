@@ -1,0 +1,11 @@
+[Unit]
+Description=Update Trapcat IP lists daily
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1d
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

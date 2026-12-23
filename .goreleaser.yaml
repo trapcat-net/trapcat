@@ -30,6 +30,8 @@ archives:
       - CHANGELOG.md
       - configs/trapcat.example.yaml
       - deploy/systemd/trapcat.service
+      - deploy/systemd/trapcat-lists.service
+      - deploy/systemd/trapcat-lists.timer
 
 checksum:
   name_template: checksums.txt

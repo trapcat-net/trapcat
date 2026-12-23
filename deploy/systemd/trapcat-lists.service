@@ -1,0 +1,15 @@
+[Unit]
+Description=Update Trapcat VPN, datacenter and Tor lists
+Documentation=https://github.com/trapcat-net/trapcat
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/trapcat lists update --config /etc/trapcat/config.yaml
+StateDirectory=trapcat
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+CapabilityBoundingSet=
