@@ -98,9 +98,9 @@ func Default() Config {
 			ListsDir: "/var/lib/trapcat/lists",
 			Lists:    DefaultLists(),
 		},
-		Scoring:   Scoring{FlagAbove: 50, BlockAbove: 80},
-		Actions:   Actions{Firewall: "none"},
-		Storage:   Storage{Path: "/var/lib/trapcat/trapcat.db"},
+		Scoring: Scoring{FlagAbove: 50, BlockAbove: 80},
+		Actions: Actions{Firewall: "none"},
+		Storage: Storage{Path: "/var/lib/trapcat/trapcat.db"},
 	}
 }
 
