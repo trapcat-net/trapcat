@@ -27,6 +27,8 @@ type Agent struct {
 	Enforcer   enforce.Enforcer
 	Notifier   notify.Notifier
 	Log        *slog.Logger
+
+	lists []*watchedList // IP lists, reloaded when their files change
 }
 
 // New builds an agent from the configuration and opens its database.
@@ -40,7 +42,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 	if err != nil {
 		return nil, fmt.Errorf("storage: %w", err)
 	}
-	return &Agent{
+	a := &Agent{
 		Services:   cfg.Protect,
 		Store:      st,
 		Collectors: []signals.Collector{signals.BanList{Bans: st}},
@@ -48,7 +50,12 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 		Enforcer:   enf,
 		Notifier:   notify.New(cfg.Actions.Notify, log),
 		Log:        log,
-	}, nil
+		lists:      loadLists(cfg.Detection, log),
+	}
+	for _, w := range a.lists {
+		a.Collectors = append(a.Collectors, w.c)
+	}
+	return a, nil
 }
 
 // Evaluate collects signals for ev and scores them, without blocking
@@ -112,6 +119,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		"collectors", names, "enforcer", a.Enforcer.Name(),
 		"flag_above", a.Scorer.FlagAbove, "block_above", a.Scorer.BlockAbove)
 
+	a.watchLists(ctx, ListReloadInterval) // returns at once if there are no lists
 	<-ctx.Done()
 	if err := a.Close(); err != nil {
 		return err
