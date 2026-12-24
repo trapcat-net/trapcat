@@ -112,3 +112,31 @@ func TestListValidation(t *testing.T) {
 		t.Fatalf("lists are not checked when vpn_check is off: %v", err)
 	}
 }
+
+func TestAPIValidation(t *testing.T) {
+	base := "protect:\n  - {name: a, port: 40000, protocol: udp}\n"
+	token := strings.Repeat("x", MinTokenLength)
+	cases := map[string]struct {
+		api string
+		ok  bool
+	}{
+		"off by default": {"", true},
+		"valid":          {"api: {listen: '127.0.0.1:8787', token: " + token + "}\n", true},
+		"valid ipv6":     {"api: {listen: '[::1]:8787', token: " + token + "}\n", true},
+		"no token":       {"api: {listen: '127.0.0.1:8787'}\n", false},
+		"short token":    {"api: {listen: '127.0.0.1:8787', token: hunter2}\n", false},
+		"no address":     {"api: {listen: ':8787', token: " + token + "}\n", false},
+		"no port":        {"api: {listen: '127.0.0.1', token: " + token + "}\n", false},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := Load(writeFile(t, base+c.api))
+			if (err == nil) != c.ok {
+				t.Fatalf("got error %v, want ok=%v", err, c.ok)
+			}
+			if err != nil && strings.Contains(err.Error(), "hunter2") {
+				t.Fatal("the error must not contain the token")
+			}
+		})
+	}
+}

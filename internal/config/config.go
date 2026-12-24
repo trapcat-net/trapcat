@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -23,6 +24,7 @@ type Config struct {
 	Scoring   Scoring   `yaml:"scoring"`
 	Actions   Actions   `yaml:"actions"`
 	Storage   Storage   `yaml:"storage"`
+	API       API       `yaml:"api"`
 }
 
 // Service is one port that trapcat protects.
@@ -88,6 +90,33 @@ type Notify struct {
 // Storage is where trapcat keeps its local database.
 type Storage struct {
 	Path string `yaml:"path"`
+}
+
+// API is the local HTTP API that services call when someone connects.
+type API struct {
+	Listen string `yaml:"listen"` // IP:port, e.g. "127.0.0.1:8787"; empty turns the API off
+	Token  string `yaml:"token"`  // secret that callers send as a bearer token
+}
+
+// MinTokenLength is the shortest API token accepted.
+const MinTokenLength = 32
+
+// Enabled reports whether the API should be served.
+func (a API) Enabled() bool { return a.Listen != "" }
+
+func (a API) validate() []error {
+	if !a.Enabled() {
+		return nil
+	}
+	var errs []error
+	if ap, err := netip.ParseAddrPort(a.Listen); err != nil || ap.Port() == 0 {
+		errs = append(errs, fmt.Errorf("api.listen: %q must be IP:port, for example 127.0.0.1:8787", a.Listen))
+	}
+	// Never include the token itself in an error: errors end up in logs.
+	if len(a.Token) < MinTokenLength {
+		errs = append(errs, fmt.Errorf("api.token must be at least %d characters; create one with `openssl rand -hex 32`", MinTokenLength))
+	}
+	return errs
 }
 
 // Default returns a configuration with safe defaults.
@@ -158,6 +187,7 @@ func (c Config) Validate() error {
 	if c.Storage.Path == "" {
 		errs = append(errs, errors.New("storage.path is required"))
 	}
+	errs = append(errs, c.API.validate()...)
 	return errors.Join(errs...)
 }
 
