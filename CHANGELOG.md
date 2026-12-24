@@ -2,6 +2,21 @@
 
 Each release is a numbered build. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 4 · v0.1.3 · Paw
+
+### Features
+
+- Local HTTP API: your service calls `POST /v1/connections` when someone connects and gets allow, flag or block with the reasons
+- The running agent now judges real connections. Your service can refuse blocked users itself, without a firewall integration
+- `GET /v1/health` for monitoring
+- New config section `api` with `listen` and `token`. The API is off by default, and always requires a token when it is on
+- API guide in `docs/api.md`
+
+### Notes
+
+- Names and client IDs can be sent already, but do not change the score yet
+- `trapcat run` warns when the API is off, because it then has no connections to judge
+
 ## Build 3 · v0.1.2 · Paw
 
 ### Features
