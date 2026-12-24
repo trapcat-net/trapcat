@@ -119,7 +119,7 @@ func TestListsOffWhenVPNCheckDisabled(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = a.Close() }()
-	if len(a.lists) != 0 || len(a.Collectors) != 1 {
+	if len(a.lists) != 0 || len(a.Collectors) != 2 {
 		t.Fatalf("lists should be off: %d lists, %d collectors", len(a.lists), len(a.Collectors))
 	}
 }

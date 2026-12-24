@@ -50,7 +50,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 	a := &Agent{
 		Services:   cfg.Protect,
 		Store:      st,
-		Collectors: []signals.Collector{signals.BanList{Bans: st}},
+		Collectors: []signals.Collector{signals.BanList{Bans: st}, signals.NewIdentity(st, cfg.Detection.SimilarNames)},
 		Scorer:     score.Scorer{FlagAbove: cfg.Scoring.FlagAbove, BlockAbove: cfg.Scoring.BlockAbove},
 		Enforcer:   enf,
 		Notifier:   notify.New(cfg.Actions.Notify, log),
