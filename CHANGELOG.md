@@ -2,6 +2,28 @@
 
 Each release is a numbered build. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 5 · v0.1.4 · Paw
+
+### Features
+
+- Trapcat recognizes a banned user on a new IP or VPN by client ID (+90, blocks on its own) or name (same +35, similar +25)
+- Name matching sees through case, accents, look-alike letters, number tricks (`T0m`), added numbers (`Tom_99`) and small typos in longer names
+- `trapcat ban` and `trapcat explain` take `--name` and `--client-id`
+- `POST /v1/bans`: your service can ban a user with IP, name and client ID in one call
+- `trapcat bans` shows names and the number of client IDs
+
+### Privacy
+
+- Client IDs are stored only as hashes. Names are stored as text, because similar names cannot be found from a hash
+- Lifting a ban deletes its names and client IDs; those of expired bans are deleted when the next ban is added
+
+### Notes
+
+- A name match alone never flags or blocks: honest people share names
+- Placeholder client IDs such as `unknown` or all zeros are ignored, so one ban cannot block everyone without an ID
+- `detection.similar_names: false` turns off similar names; the same name still counts
+- The database is upgraded on first start. Build 4 and older cannot open it afterwards, so back up `storage.path` first if you may want to go back
+
 ## Build 4 · v0.1.3 · Paw
 
 ### Features
