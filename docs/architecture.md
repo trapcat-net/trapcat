@@ -45,6 +45,18 @@ channels and storage backends plug in without changing the rest.
 `Agent.Evaluate` runs the pipeline up to the decision without acting on it;
 `trapcat explain` uses it. `Agent.Handle` evaluates and then blocks or notifies.
 
+## Input: the local API
+
+Events come from the service itself: it calls `POST /v1/connections` when a
+user connects, and `internal/api` turns the request into an `Event`, passes
+it to `Agent.Handle` and returns the decision. Unlike packet capture, this
+also delivers names and client IDs, and works on every operating system.
+
+The API is off by default. When it is on, a token of at least 32 characters
+is required, even on loopback, because any local process could otherwise
+query it. If blocking in the firewall fails, the caller still gets the
+`block` decision and can refuse the connection itself. See [api.md](api.md).
+
 ## Storage
 
 Bans live in one SQLite file (`storage.path`). The agent and CLI commands
@@ -73,6 +85,7 @@ to look closer, not proof of ban evasion.
 ```
 cmd/trapcat/        CLI entry point
 internal/agent/     the pipeline
+internal/api/       local HTTP API
 internal/config/    configuration loading and validation
 internal/enforce/   enforcers (log-only; nftables planned)
 internal/event/     the Event type

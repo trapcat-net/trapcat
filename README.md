@@ -16,7 +16,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
 </p>
 
-> 🚧 **Work in progress.** Risk scoring, ban management and VPN / datacenter / Tor detection work today. Packet capture, fingerprinting and firewall blocking come next.
+> 🚧 **Work in progress.** Risk scoring, ban management, VPN / datacenter / Tor detection and a local API for your service work today. Fingerprinting, name matching and firewall blocking come next.
 
 ## Why Trapcat?
 
@@ -99,6 +99,19 @@ Signals:
 
 Want to block every VPN? Raise its weight above `block_above` in the config. You can also add your own lists: any https URL with one IP or CIDR per line.
 
+## Connect your service
+
+Your service asks Trapcat about every user who connects, and refuses the connection if the answer is `block`. Turn the API on with `api.listen` and `api.token` in the config, then:
+
+```console
+$ curl -s http://127.0.0.1:8787/v1/connections \
+    -H "Authorization: Bearer $TRAPCAT_TOKEN" \
+    -d '{"ip": "203.0.113.7", "service": "game-server", "identifiers": {"name": "Tom"}}'
+{"action":"flag","score":60,"signals":[{"name":"banned_ip","weight":60,"reason":"IP 203.0.113.7 is on the ban list (ban evasion)"}]}
+```
+
+It works from any language that can send an HTTP request. See [docs/api.md](docs/api.md) for the details.
+
 See [docs/architecture.md](docs/architecture.md) for how the pipeline works.
 
 ## Project layout
@@ -106,6 +119,7 @@ See [docs/architecture.md](docs/architecture.md) for how the pipeline works.
 ```
 cmd/trapcat/        the trapcat binary (CLI entry point)
 internal/agent/     the detection pipeline
+internal/api/       local HTTP API for your services
 internal/config/    config loading and validation
 internal/event/     a connection attempt
 internal/signals/   evidence collectors (ban list, IP lists)
@@ -128,6 +142,8 @@ assets/             logo and wordmark
 - [x] Ban list in a local database (SQLite) with `ban` / `unban` / `bans`
 - [x] `trapcat explain` to show why a user was flagged or blocked
 - [x] VPN, datacenter and Tor detection from public lists
+- [x] Local HTTP API, so any service can ask for a decision
+- [ ] Match names and client IDs with banned users
 - [ ] nftables blocking
 - [ ] TCP/IP fingerprinting
 - [ ] Integration SDK for multiplayer game platforms
