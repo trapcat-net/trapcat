@@ -33,3 +33,9 @@ actions:
 
 storage:
   path: /var/lib/trapcat/trapcat.db   # SQLite database for bans
+
+# Local API: your service asks trapcat about every user who connects.
+# Off until you set both values. See docs/api.md.
+# api:
+#   listen: 127.0.0.1:8787
+#   token: ""            # create one with: openssl rand -hex 32
