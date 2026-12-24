@@ -1,0 +1,142 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/netip"
+	"strings"
+	"time"
+
+	"github.com/trapcat-net/trapcat/internal/config"
+	"github.com/trapcat-net/trapcat/internal/event"
+	"github.com/trapcat-net/trapcat/internal/score"
+)
+
+// Limits on what a caller may send. Names and IDs come from users, so
+// they are untrusted even when the calling service is not.
+const (
+	maxBody            = 16 << 10
+	maxIdentifiers     = 16
+	maxIdentifierKey   = 32
+	maxIdentifierValue = 256
+)
+
+type connectionRequest struct {
+	IP          string            `json:"ip"`
+	Service     string            `json:"service"` // may be empty if only one service is configured
+	Identifiers map[string]string `json:"identifiers"`
+}
+
+type connectionResponse struct {
+	Action  string           `json:"action"` // allow, flag or block
+	Score   int              `json:"score"`
+	Signals []signalResponse `json:"signals"`
+}
+
+type signalResponse struct {
+	Name   string `json:"name"`
+	Weight int    `json:"weight"`
+	Reason string `json:"reason"`
+}
+
+// connection judges one connection and answers with the decision.
+func (s *Server) connection(w http.ResponseWriter, r *http.Request) {
+	var req connectionRequest
+	if err := decode(http.MaxBytesReader(w, r.Body, maxBody), &req); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			s.writeError(w, http.StatusRequestEntityTooLarge, "request is too large")
+			return
+		}
+		s.writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		return
+	}
+	ev, err := s.event(req)
+	if err != nil {
+		s.writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	d, err := s.Judge.Handle(r.Context(), ev)
+	if err != nil {
+		s.Log.ErrorContext(r.Context(), "api: connection not fully handled", "ip", ev.IP, "err", err)
+		// If only the firewall failed, the decision still stands, and
+		// the caller can refuse the connection itself.
+		if d.Action != score.Block {
+			s.writeError(w, http.StatusInternalServerError, "could not judge the connection")
+			return
+		}
+	}
+
+	resp := connectionResponse{Action: d.Action.String(), Score: d.Score, Signals: []signalResponse{}}
+	for _, sig := range d.Signals {
+		resp.Signals = append(resp.Signals, signalResponse{Name: sig.Name, Weight: sig.Weight, Reason: sig.Reason})
+	}
+	s.writeJSON(w, http.StatusOK, resp)
+}
+
+// decode reads exactly one JSON value and refuses unknown fields, so a
+// typo in an integration is noticed instead of ignored.
+func decode(r io.Reader, v any) error {
+	dec := json.NewDecoder(r)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		if err != nil {
+			return err
+		}
+		return errors.New("unexpected data after the JSON object")
+	}
+	return nil
+}
+
+// event checks the request and turns it into an event.
+func (s *Server) event(req connectionRequest) (event.Event, error) {
+	ip, err := netip.ParseAddr(req.IP)
+	if err != nil || ip.Zone() != "" {
+		return event.Event{}, fmt.Errorf("ip: %q is not an IP address (send it without a port)", req.IP)
+	}
+	svc, err := s.service(req.Service)
+	if err != nil {
+		return event.Event{}, err
+	}
+	if len(req.Identifiers) > maxIdentifiers {
+		return event.Event{}, fmt.Errorf("identifiers: at most %d are allowed", maxIdentifiers)
+	}
+	for k, v := range req.Identifiers {
+		if k == "" || len(k) > maxIdentifierKey {
+			return event.Event{}, fmt.Errorf("identifiers: names must be 1-%d bytes long", maxIdentifierKey)
+		}
+		if len(v) > maxIdentifierValue {
+			return event.Event{}, fmt.Errorf("identifiers: %q is longer than %d bytes", k, maxIdentifierValue)
+		}
+	}
+	return event.Event{
+		Time:        time.Now(),
+		IP:          ip.Unmap(),
+		Port:        svc.Port,
+		Protocol:    event.Protocol(strings.ToLower(svc.Protocol)),
+		Service:     svc.Name,
+		Identifiers: req.Identifiers,
+	}, nil
+}
+
+func (s *Server) service(name string) (config.Service, error) {
+	if name == "" {
+		if len(s.Services) == 1 {
+			return s.Services[0], nil
+		}
+		return config.Service{}, errors.New("service: required when several services are configured")
+	}
+	for _, svc := range s.Services {
+		if svc.Name == name {
+			return svc, nil
+		}
+	}
+	return config.Service{}, fmt.Errorf("service: no service named %q in the config", name)
+}

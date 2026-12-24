@@ -14,22 +14,34 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/trapcat-net/trapcat/internal/config"
+	"github.com/trapcat-net/trapcat/internal/event"
+	"github.com/trapcat-net/trapcat/internal/score"
 )
 
 // shutdownTimeout is how long running requests may take to finish when
 // the agent stops.
 const shutdownTimeout = 5 * time.Second
 
+// Judge decides about a connection and acts on it. *agent.Agent is one.
+type Judge interface {
+	Handle(ctx context.Context, ev event.Event) (score.Decision, error)
+}
+
 // Server serves the API.
 type Server struct {
-	Token string // bearer token every caller must send; empty refuses everyone
-	Log   *slog.Logger
+	Judge    Judge
+	Services []config.Service // the protected services callers may name
+	Token    string           // bearer token every caller must send; empty refuses everyone
+	Log      *slog.Logger
 }
 
 // Handler returns the API's routes.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", s.health)
+	mux.HandleFunc("POST /v1/connections", s.auth(s.connection))
 	return mux
 }
 
