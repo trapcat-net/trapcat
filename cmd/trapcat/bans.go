@@ -58,8 +58,10 @@ func cmdBan(ctx context.Context, e env, args []string) error {
 	fs, path := flags(e, "ban")
 	reason := fs.String("reason", "", "why the user is banned")
 	forDur := fs.String("for", "", "ban duration, e.g. 12h or 7d (default: forever)")
+	who := addIdentityFlags(fs)
 	fs.Usage = func() {
-		fmt.Fprintln(e.stderr, "Usage: trapcat ban [--reason TEXT] [--for DURATION] [--config FILE] IP")
+		fmt.Fprintln(e.stderr, "Usage: trapcat ban [--name NAME] [--client-id ID] [--reason TEXT] [--for DURATION] [--config FILE] IP")
+		fmt.Fprintln(e.stderr, "With a name or client ID, the user is also recognized on another IP.")
 		fs.PrintDefaults()
 	}
 	cfg, pos, err := loadConfig(fs, path, args, 1)
@@ -74,17 +76,19 @@ func cmdBan(ctx context.Context, e env, args []string) error {
 	if err != nil {
 		return err
 	}
+	b := store.Ban{IP: ip, Reason: *reason, Created: time.Now()}
+	if d > 0 {
+		b.Expires = b.Created.Add(d)
+	}
+	if err := who.addTo(&b); err != nil {
+		return err
+	}
 
 	s, err := openStore(ctx, cfg.Storage.Path)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = s.Close() }()
-
-	b := store.Ban{IP: ip, Reason: *reason, Created: time.Now()}
-	if d > 0 {
-		b.Expires = b.Created.Add(d)
-	}
 	if err := s.AddBan(ctx, b); err != nil {
 		return err
 	}
@@ -147,9 +151,10 @@ func cmdBans(ctx context.Context, e env, args []string) error {
 		return nil
 	}
 	w := tabwriter.NewWriter(e.stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "IP\tBANNED\tEXPIRES\tREASON")
+	fmt.Fprintln(w, "IP\tNAMES\tCLIENT IDS\tBANNED\tEXPIRES\tREASON")
 	for _, b := range bans {
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", b.IP, b.Created.UTC().Format("2006-01-02 15:04 UTC"), formatExpiry(b), b.Reason)
+		fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%s\t%s\n", b.IP, safe(strings.Join(b.Names, ", ")), len(b.ClientIDs),
+			b.Created.UTC().Format("2006-01-02 15:04 UTC"), formatExpiry(b), safe(b.Reason))
 	}
 	if err := w.Flush(); err != nil {
 		return err

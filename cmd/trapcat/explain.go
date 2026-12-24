@@ -15,8 +15,9 @@ import (
 func cmdExplain(ctx context.Context, e env, args []string) error {
 	fs, path := flags(e, "explain")
 	service := fs.String("service", "", "service name from the config (default: the first one)")
+	who := addIdentityFlags(fs)
 	fs.Usage = func() {
-		fmt.Fprintln(e.stderr, "Usage: trapcat explain [--service NAME] [--config FILE] IP")
+		fmt.Fprintln(e.stderr, "Usage: trapcat explain [--service NAME] [--name NAME] [--client-id ID] [--config FILE] IP")
 		fmt.Fprintln(e.stderr, "Shows the risk score and decision for IP, without blocking anything.")
 		fs.PrintDefaults()
 	}
@@ -45,6 +46,8 @@ func cmdExplain(ctx context.Context, e env, args []string) error {
 		Port:     svc.Port,
 		Protocol: event.Protocol(strings.ToLower(svc.Protocol)),
 		Service:  svc.Name,
+
+		Identifiers: who.identifiers(),
 	})
 	if err != nil {
 		return err
@@ -67,7 +70,7 @@ func cmdExplain(ctx context.Context, e env, args []string) error {
 	}
 	w = tabwriter.NewWriter(e.stdout, 0, 0, 2, ' ', 0)
 	for _, s := range d.Signals {
-		fmt.Fprintf(w, "  %+d\t%s\t%s\n", s.Weight, s.Name, s.Reason)
+		fmt.Fprintf(w, "  %+d\t%s\t%s\n", s.Weight, s.Name, safe(s.Reason))
 	}
 	return w.Flush()
 }

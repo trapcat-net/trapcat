@@ -23,11 +23,12 @@ const usage = `Trapcat: stops banned users from coming back.
 Usage:
   trapcat run          [--config FILE]   start the agent
   trapcat check-config [--config FILE]   validate a config file and exit
-  trapcat ban IP [--reason TEXT] [--for DURATION]
-                                         ban an address (forever unless --for)
+  trapcat ban IP [--name NAME] [--client-id ID] [--reason TEXT] [--for DURATION]
+                                         ban a user (forever unless --for)
   trapcat unban IP                       lift a ban
   trapcat bans                           list active bans
-  trapcat explain IP [--service NAME]    show the score and reasons for IP
+  trapcat explain IP [--service NAME] [--name NAME] [--client-id ID]
+                                         show the score and reasons for a user
   trapcat lists                          show the VPN, datacenter and Tor lists
   trapcat lists update                   download the latest lists
   trapcat version                        print the version
