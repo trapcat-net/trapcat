@@ -16,6 +16,17 @@ var migrations = []string{
 		created INTEGER NOT NULL,
 		expires INTEGER
 	)`,
+	// 2: names and hashed client IDs of banned users, and a counter that
+	// goes up with every change to the bans
+	`CREATE TABLE ban_identities (
+		ip    TEXT NOT NULL,
+		kind  TEXT NOT NULL,
+		value TEXT NOT NULL,
+		PRIMARY KEY (ip, kind, value)
+	) WITHOUT ROWID;
+	CREATE INDEX ban_identities_value ON ban_identities (kind, value);
+	CREATE TABLE revision (n INTEGER NOT NULL);
+	INSERT INTO revision (n) VALUES (0)`,
 }
 
 // migrate brings the database schema up to date. It records the

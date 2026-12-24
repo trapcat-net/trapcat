@@ -4,10 +4,13 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"net/netip"
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/trapcat-net/trapcat/internal/identity"
 )
 
 // Memory is a Store that keeps everything in memory. Data is lost when
@@ -15,6 +18,7 @@ import (
 type Memory struct {
 	mu   sync.RWMutex
 	bans map[netip.Addr]Ban
+	rev  int64
 	now  func() time.Time
 }
 
@@ -37,8 +41,52 @@ func (m *Memory) AddBan(_ context.Context, b Ban) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	now := m.now()
+	maps.DeleteFunc(m.bans, func(_ netip.Addr, old Ban) bool { return !old.Active(now) })
+	old := m.bans[b.IP]
+	b.Names = union(old.Names, b.Names)
+	b.ClientIDs = union(old.ClientIDs, b.ClientIDs)
 	m.bans[b.IP] = b
+	m.rev++
 	return nil
+}
+
+// union returns the distinct values of a and b, sorted, in a new slice.
+func union[T cmp.Ordered](a, b []T) []T {
+	out := slices.Concat(a, b)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func (m *Memory) BanByClientID(ctx context.Context, id identity.ClientID) (Ban, error) {
+	bans, err := m.Bans(ctx)
+	if err != nil {
+		return Ban{}, err
+	}
+	found, ok := Ban{}, false
+	for _, b := range bans {
+		if slices.Contains(b.ClientIDs, id) && (!ok || b.Created.After(found.Created)) {
+			found, ok = b, true
+		}
+	}
+	if !ok {
+		return Ban{}, ErrNotFound
+	}
+	return found, nil
+}
+
+func (m *Memory) BannedNames(ctx context.Context) ([]BannedName, error) {
+	bans, err := m.Bans(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []BannedName{}
+	for _, b := range bans {
+		for _, n := range b.Names {
+			out = append(out, BannedName{Name: n, IP: b.IP, Reason: b.Reason, Expires: b.Expires})
+		}
+	}
+	return out, nil
 }
 
 func (m *Memory) RemoveBan(_ context.Context, ip netip.Addr) error {
@@ -48,6 +96,7 @@ func (m *Memory) RemoveBan(_ context.Context, ip netip.Addr) error {
 		return ErrNotFound
 	}
 	delete(m.bans, key(ip))
+	m.rev++
 	return nil
 }
 
@@ -73,6 +122,12 @@ func (m *Memory) Bans(_ context.Context) ([]Ban, error) {
 	}
 	slices.SortFunc(out, func(a, b Ban) int { return cmp.Compare(a.IP.String(), b.IP.String()) })
 	return out, nil
+}
+
+func (m *Memory) Revision(context.Context) (int64, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.rev, nil
 }
 
 func (m *Memory) Close() error { return nil }
