@@ -133,7 +133,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		if err != nil {
 			return errors.Join(err, a.Close())
 		}
-		srv := &api.Server{Judge: a, Services: a.Services, Token: a.API.Token, Log: a.Log}
+		srv := &api.Server{Judge: a, Bans: a.Store, Services: a.Services, Token: a.API.Token, Log: a.Log}
 		wg.Go(func() {
 			if err := srv.Serve(ctx, ln); err != nil {
 				cancel(fmt.Errorf("api: %w", err))

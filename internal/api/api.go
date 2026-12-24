@@ -32,6 +32,7 @@ type Judge interface {
 // Server serves the API.
 type Server struct {
 	Judge    Judge
+	Bans     Banner
 	Services []config.Service // the protected services callers may name
 	Token    string           // bearer token every caller must send; empty refuses everyone
 	Log      *slog.Logger
@@ -42,6 +43,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", s.health)
 	mux.HandleFunc("POST /v1/connections", s.auth(s.connection))
+	mux.HandleFunc("POST /v1/bans", s.auth(s.ban))
 	return mux
 }
 

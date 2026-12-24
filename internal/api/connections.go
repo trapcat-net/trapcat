@@ -45,13 +45,7 @@ type signalResponse struct {
 // connection judges one connection and answers with the decision.
 func (s *Server) connection(w http.ResponseWriter, r *http.Request) {
 	var req connectionRequest
-	if err := decode(http.MaxBytesReader(w, r.Body, maxBody), &req); err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			s.writeError(w, http.StatusRequestEntityTooLarge, "request is too large")
-			return
-		}
-		s.writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+	if !s.read(w, r, &req) {
 		return
 	}
 	ev, err := s.event(req)
@@ -78,6 +72,22 @@ func (s *Server) connection(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, resp)
 }
 
+// read decodes the request body into v. If that fails it answers with
+// the error and returns false.
+func (s *Server) read(w http.ResponseWriter, r *http.Request, v any) bool {
+	err := decode(http.MaxBytesReader(w, r.Body, maxBody), v)
+	if err == nil {
+		return true
+	}
+	var tooBig *http.MaxBytesError
+	if errors.As(err, &tooBig) {
+		s.writeError(w, http.StatusRequestEntityTooLarge, "request is too large")
+	} else {
+		s.writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+	}
+	return false
+}
+
 // decode reads exactly one JSON value and refuses unknown fields, so a
 // typo in an integration is noticed instead of ignored.
 func decode(r io.Reader, v any) error {
@@ -97,33 +107,48 @@ func decode(r io.Reader, v any) error {
 
 // event checks the request and turns it into an event.
 func (s *Server) event(req connectionRequest) (event.Event, error) {
-	ip, err := netip.ParseAddr(req.IP)
-	if err != nil || ip.Zone() != "" {
-		return event.Event{}, fmt.Errorf("ip: %q is not an IP address (send it without a port)", req.IP)
+	ip, err := parseIP(req.IP)
+	if err != nil {
+		return event.Event{}, err
 	}
 	svc, err := s.service(req.Service)
 	if err != nil {
 		return event.Event{}, err
 	}
-	if len(req.Identifiers) > maxIdentifiers {
-		return event.Event{}, fmt.Errorf("identifiers: at most %d are allowed", maxIdentifiers)
-	}
-	for k, v := range req.Identifiers {
-		if k == "" || len(k) > maxIdentifierKey {
-			return event.Event{}, fmt.Errorf("identifiers: names must be 1-%d bytes long", maxIdentifierKey)
-		}
-		if len(v) > maxIdentifierValue {
-			return event.Event{}, fmt.Errorf("identifiers: %q is longer than %d bytes", k, maxIdentifierValue)
-		}
+	if err := checkIdentifiers(req.Identifiers); err != nil {
+		return event.Event{}, err
 	}
 	return event.Event{
 		Time:        time.Now(),
-		IP:          ip.Unmap(),
+		IP:          ip,
 		Port:        svc.Port,
 		Protocol:    event.Protocol(strings.ToLower(svc.Protocol)),
 		Service:     svc.Name,
 		Identifiers: req.Identifiers,
 	}, nil
+}
+
+func parseIP(s string) (netip.Addr, error) {
+	ip, err := netip.ParseAddr(s)
+	if err != nil || ip.Zone() != "" {
+		return netip.Addr{}, fmt.Errorf("ip: %q is not an IP address (send it without a port)", s)
+	}
+	return ip.Unmap(), nil
+}
+
+func checkIdentifiers(ids map[string]string) error {
+	if len(ids) > maxIdentifiers {
+		return fmt.Errorf("identifiers: at most %d are allowed", maxIdentifiers)
+	}
+	for k, v := range ids {
+		if k == "" || len(k) > maxIdentifierKey {
+			return fmt.Errorf("identifiers: names must be 1-%d bytes long", maxIdentifierKey)
+		}
+		if len(v) > maxIdentifierValue {
+			return fmt.Errorf("identifiers: %q is longer than %d bytes", k, maxIdentifierValue)
+		}
+	}
+	return nil
 }
 
 func (s *Server) service(name string) (config.Service, error) {

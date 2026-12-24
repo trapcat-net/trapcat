@@ -1,0 +1,80 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/trapcat-net/trapcat/internal/store"
+)
+
+func postBan(b Banner, body, token string) *httptest.ResponseRecorder {
+	s := newServer()
+	s.Bans = b
+	req := httptest.NewRequest(http.MethodPost, "/v1/bans", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	return rec
+}
+
+func TestBan(t *testing.T) {
+	m := store.NewMemory()
+	rec := postBan(m, `{"ip":"203.0.113.7","reason":"cheating","duration_seconds":3600,"identifiers":{"name":"Tom","client_id":"a1b2c3"}}`, testToken)
+	var resp banResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || rec.Code != http.StatusCreated {
+		t.Fatalf("got %d %s %v", rec.Code, rec.Body, err)
+	}
+	if resp.Expires == nil || time.Until(*resp.Expires) > time.Hour || time.Until(*resp.Expires) < 59*time.Minute || len(resp.Ignored) != 0 {
+		t.Fatalf("got %s", rec.Body)
+	}
+	b, err := m.Ban(context.Background(), netip.MustParseAddr("203.0.113.7"))
+	if err != nil || b.Reason != "cheating" || len(b.Names) != 1 || len(b.ClientIDs) != 1 || strings.Contains(string(b.ClientIDs[0]), "a1b2c3") {
+		t.Fatalf("got %+v %v", b, err)
+	}
+}
+
+func TestBanSkipsUnusableIdentifiers(t *testing.T) {
+	m := store.NewMemory()
+	rec := postBan(m, `{"ip":"203.0.113.7","identifiers":{"name":"a\nb","client_id":"unknown"}}`, testToken)
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), "placeholder") || !strings.Contains(rec.Body.String(), `"expires":null`) {
+		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+	b, err := m.Ban(context.Background(), netip.MustParseAddr("203.0.113.7"))
+	if err != nil || len(b.Names)+len(b.ClientIDs) != 0 {
+		t.Fatalf("got %+v %v", b, err)
+	}
+}
+
+type brokenBans struct{}
+
+func (brokenBans) AddBan(context.Context, store.Ban) error { return errors.New("secret detail") }
+
+func TestBanErrors(t *testing.T) {
+	cases := map[string]struct {
+		body, token string
+		bans        Banner
+		want        int
+	}{
+		"no token":    {`{"ip":"1.1.1.1"}`, "nope", store.NewMemory(), http.StatusUnauthorized},
+		"no ip":       {`{"reason":"x"}`, testToken, store.NewMemory(), http.StatusBadRequest},
+		"negative":    {`{"ip":"1.1.1.1","duration_seconds":-1}`, testToken, store.NewMemory(), http.StatusBadRequest},
+		"too long":    {`{"ip":"1.1.1.1","duration_seconds":9223372036854775807}`, testToken, store.NewMemory(), http.StatusBadRequest},
+		"bad reason":  {`{"ip":"1.1.1.1","reason":"a\u001b[2Jb"}`, testToken, store.NewMemory(), http.StatusBadRequest},
+		"store fails": {`{"ip":"1.1.1.1"}`, testToken, brokenBans{}, http.StatusInternalServerError},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			rec := postBan(c.bans, c.body, c.token)
+			if rec.Code != c.want || strings.Contains(rec.Body.String(), "secret") {
+				t.Fatalf("got %d %s, want %d", rec.Code, rec.Body, c.want)
+			}
+		})
+	}
+}
