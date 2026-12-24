@@ -45,9 +45,13 @@ curl -s http://127.0.0.1:8787/v1/connections \
 | `service` | if you protect more than one | A service name from `protect` in the config |
 | `identifiers` | no | What your service knows about the user. Use `name` and `client_id` where you can. At most 16, names up to 32 bytes, values up to 256 bytes |
 
-Identifiers are accepted but do not change the score yet. Matching them
-against banned users is planned, and integrations that already send them will
-not need to change.
+Trapcat compares `name` and `client_id` with those of banned users. Other
+identifiers are accepted but not used yet.
+
+**`client_id` must belong to one person**, such as an account ID or an ID your
+client software creates once per installation, and users should not be able to
+choose it freely. A match blocks on its own, so never send a value that many
+users share. If you have no ID for a user, leave it out.
 
 Answer:
 
@@ -79,11 +83,42 @@ Errors look like `{"error": "what went wrong"}`.
 | 400 | The request is wrong; the message says which field |
 | 401 | The token is missing or wrong |
 | 413 | The request is larger than 16 KiB |
-| 500 | Trapcat could not judge the connection; see its log |
+| 500 | Trapcat could not judge the connection or save the ban; see its log |
 
 **If Trapcat does not answer, let the user in.** Use a short timeout, such as
 one second, and call the API without blocking your service's main loop, so a
 stopped agent never locks everyone out.
+
+## POST /v1/bans
+
+Call this when an admin bans someone, so that Trapcat knows the person and not
+only the IP.
+
+```bash
+curl -s http://127.0.0.1:8787/v1/bans \
+  -H "Authorization: Bearer $TRAPCAT_TOKEN" \
+  -d '{"ip": "203.0.113.7", "reason": "cheating", "duration_seconds": 604800, "identifiers": {"name": "Tom", "client_id": "a1b2c3"}}'
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `ip` | yes | The user's IP address. `trapcat unban` uses it to lift the ban |
+| `reason` | no | Up to 512 bytes, shown to admins |
+| `duration_seconds` | no | How long the ban lasts. Leave it out to ban forever |
+| `identifiers` | no | `name` and `client_id`, as in `/v1/connections` |
+
+The answer has status 201:
+
+```json
+{"ip": "203.0.113.7", "expires": "2027-01-01T12:00:00Z", "ignored": []}
+```
+
+`expires` is `null` for a ban without an end. `ignored` lists identifiers that
+could not be used, such as the client ID `unknown`; the ban is saved without
+them.
+
+There is one ban per IP. Banning the same IP again replaces the reason and
+duration, and adds the new name and client ID to the ones already known.
 
 ## GET /v1/health
 
