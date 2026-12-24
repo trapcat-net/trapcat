@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 
@@ -90,7 +91,7 @@ func PrepareName(name string) Name {
 
 // Compare says how close two names are.
 func Compare(a, b Name) Match {
-	if len(a.plain) >= minLength && string(a.plain) == string(b.plain) {
+	if len(a.plain) >= minLength && slices.Equal(a.plain, b.plain) {
 		return Same
 	}
 	short, long := a.skeleton, b.skeleton
@@ -98,10 +99,10 @@ func Compare(a, b Name) Match {
 		short, long = long, short
 	}
 	// Three letters are enough if only decoration differs: Tom, T0m_99.
-	if len(short) >= minLength && string(short) == string(long) {
+	if len(short) >= minLength && slices.Equal(short, long) {
 		return Similar
 	}
-	if limit := typos(len(short)); limit > 0 && len(long)-len(short) <= limit && distance(short, long) <= limit {
+	if limit := typos(len(short)); limit > 0 && len(long)-len(short) <= limit && within(short, long, limit) {
 		return Similar
 	}
 	return Different
@@ -120,16 +121,19 @@ func typos(n int) int {
 	}
 }
 
-// distance is the Levenshtein distance: how many letters to add,
-// remove or change to turn a into b.
-func distance(a, b []rune) int {
-	row := make([]int, len(b)+1)
-	for j := range row {
-		row[j] = j
+// within reports whether a can become b by adding, removing or changing
+// at most limit letters (Levenshtein distance). It gives up as soon as
+// the limit is passed, because almost all pairs of names are different.
+func within(a, b []rune, limit int) bool {
+	var buf [64]int // enough for almost every name without allocating
+	row := buf[:0]
+	for j := range len(b) + 1 {
+		row = append(row, j)
 	}
 	for i, ra := range a {
 		diag := row[0]
 		row[0] = i + 1
+		best := row[0]
 		for j, rb := range b {
 			cost := diag
 			if ra != rb {
@@ -137,7 +141,11 @@ func distance(a, b []rune) int {
 			}
 			diag = row[j+1]
 			row[j+1] = min(cost, row[j]+1, row[j+1]+1)
+			best = min(best, row[j+1])
+		}
+		if best > limit {
+			return false
 		}
 	}
-	return row[len(b)]
+	return row[len(b)] <= limit
 }
