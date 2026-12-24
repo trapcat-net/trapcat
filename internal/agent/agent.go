@@ -8,7 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/netip"
+	"sync"
 
+	"github.com/trapcat-net/trapcat/internal/api"
 	"github.com/trapcat-net/trapcat/internal/config"
 	"github.com/trapcat-net/trapcat/internal/enforce"
 	"github.com/trapcat-net/trapcat/internal/event"
@@ -27,6 +31,7 @@ type Agent struct {
 	Enforcer   enforce.Enforcer
 	Notifier   notify.Notifier
 	Log        *slog.Logger
+	API        config.API // served by Run if enabled
 
 	lists []*watchedList // IP lists, reloaded when their files change
 }
@@ -50,6 +55,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 		Enforcer:   enf,
 		Notifier:   notify.New(cfg.Actions.Notify, log),
 		Log:        log,
+		API:        cfg.API,
 		lists:      loadLists(cfg.Detection, log),
 	}
 	for _, w := range a.lists {
@@ -104,10 +110,12 @@ func (a *Agent) Handle(ctx context.Context, ev event.Event) (score.Decision, err
 	return d, nil
 }
 
-// Run starts the agent and blocks until ctx is canceled.
-// Packet capture is not part of this build yet, so Run only reports
-// what it protects and waits.
+// Run starts the agent, serves the API if it is enabled, and blocks
+// until ctx is canceled or the API fails. It closes the agent.
 func (a *Agent) Run(ctx context.Context) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+
 	for _, s := range a.Services {
 		a.Log.Info("protecting service", "name", s.Name, "port", s.Port, "protocol", s.Protocol)
 	}
@@ -119,8 +127,25 @@ func (a *Agent) Run(ctx context.Context) error {
 		"collectors", names, "enforcer", a.Enforcer.Name(),
 		"flag_above", a.Scorer.FlagAbove, "block_above", a.Scorer.BlockAbove)
 
+	var wg sync.WaitGroup
+	if a.API.Enabled() {
+		ln, err := a.listenAPI(ctx)
+		if err != nil {
+			return errors.Join(err, a.Close())
+		}
+		srv := &api.Server{Judge: a, Services: a.Services, Token: a.API.Token, Log: a.Log}
+		wg.Go(func() {
+			if err := srv.Serve(ctx, ln); err != nil {
+				cancel(fmt.Errorf("api: %w", err))
+			}
+		})
+	} else {
+		a.Log.Warn("no connections to judge: the API is off; set api.listen and api.token to use it")
+	}
+
 	a.watchLists(ctx, ListReloadInterval) // returns at once if there are no lists
 	<-ctx.Done()
+	wg.Wait() // requests still running need the store
 	if err := a.Close(); err != nil {
 		return err
 	}
@@ -128,6 +153,18 @@ func (a *Agent) Run(ctx context.Context) error {
 		return err
 	}
 	return nil
+}
+
+func (a *Agent) listenAPI(ctx context.Context) (net.Listener, error) {
+	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", a.API.Listen)
+	if err != nil {
+		return nil, fmt.Errorf("api: %w", err)
+	}
+	a.Log.Info("API listening", "addr", ln.Addr().String())
+	if ap, err := netip.ParseAddrPort(ln.Addr().String()); err == nil && !ap.Addr().IsLoopback() {
+		a.Log.Warn("the API is reachable from other machines and is not encrypted; restrict it with a firewall", "addr", ap.String())
+	}
+	return ln, nil
 }
 
 // Close releases the agent's resources, such as the database.
