@@ -20,7 +20,7 @@ detection:
   #     urls:
   #       - https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/vpn/ipv4.txt
   tcp_fingerprint: true # recognise devices by their TCP/IP stack
-  similar_names: true   # flag names close to banned ones
+  similar_names: true   # also match names close to banned ones (T0m_99 for Tom)
 
 scoring:
   flag_above: 50        # notify admins only

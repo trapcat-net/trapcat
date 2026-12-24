@@ -16,7 +16,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
 </p>
 
-> 🚧 **Work in progress.** Risk scoring, ban management, VPN / datacenter / Tor detection and a local API for your service work today. Fingerprinting, name matching and firewall blocking come next.
+> 🚧 **Work in progress.** Risk scoring, bans by IP, name and client ID, VPN / datacenter / Tor detection and a local API for your service work today. Fingerprinting and firewall blocking come next.
 
 ## Why Trapcat?
 
@@ -48,10 +48,10 @@ The example config stores its data in `/var/lib/trapcat/`. For local testing, po
 |---|---|
 | `trapcat run` | Start the agent |
 | `trapcat check-config` | Validate a config file |
-| `trapcat ban IP [--reason TEXT] [--for 7d]` | Ban an address, forever or for a while |
+| `trapcat ban IP [--name NAME] [--client-id ID] [--reason TEXT] [--for 7d]` | Ban a user, forever or for a while |
 | `trapcat unban IP` | Lift a ban |
 | `trapcat bans` | List active bans |
-| `trapcat explain IP [--service NAME]` | Show the risk score and the reason behind it, without blocking |
+| `trapcat explain IP [--service NAME] [--name NAME] [--client-id ID]` | Show the risk score and the reason behind it, without blocking |
 | `trapcat lists` | Show the VPN, datacenter and Tor lists and when they were updated |
 | `trapcat lists update` | Download the latest lists |
 | `trapcat version` | Print the version and build |
@@ -73,6 +73,25 @@ Signals:
 ```
 
 A ban-list match alone flags but never blocks: IPs are shared, so blocking needs more than one signal.
+
+## Same person, new IP
+
+Ban a user with their name and client ID, and Trapcat recognizes them when they come back from somewhere else:
+
+```console
+$ trapcat ban 203.0.113.7 --name Tom --client-id a1b2c3 --reason cheating
+banned 203.0.113.7, expires: never
+
+$ trapcat explain 198.51.100.1 --name T0m_99 --client-id a1b2c3
+Score:     100 / 100
+Decision:  BLOCK  (flag above 50, block above 80)
+
+Signals:
+  +90  banned_client_id  client ID belongs to a banned user, ban on 203.0.113.7 (cheating)
+  +25  similar_name      name "T0m_99" is similar to banned user "Tom", ban on 203.0.113.7 (cheating)
+```
+
+A client ID blocks on its own. A name alone never does, because honest people share names. Client IDs are stored only as hashes.
 
 ## VPN, datacenter and Tor detection
 
@@ -110,7 +129,7 @@ $ curl -s http://127.0.0.1:8787/v1/connections \
 {"action":"flag","score":60,"signals":[{"name":"banned_ip","weight":60,"reason":"IP 203.0.113.7 is on the ban list (ban evasion)"}]}
 ```
 
-It works from any language that can send an HTTP request. See [docs/api.md](docs/api.md) for the details.
+It works from any language that can send an HTTP request. Your service can also ban users with `POST /v1/bans`. See [docs/api.md](docs/api.md) for the details.
 
 See [docs/architecture.md](docs/architecture.md) for how the pipeline works.
 
@@ -123,6 +142,7 @@ internal/api/       local HTTP API for your services
 internal/config/    config loading and validation
 internal/event/     a connection attempt
 internal/signals/   evidence collectors (ban list, IP lists)
+internal/identity/  name comparison and client ID hashing
 internal/iplist/    fast IP range lists, downloading and loading
 internal/score/     risk score and decisions
 internal/store/     ban storage
@@ -143,7 +163,7 @@ assets/             logo and wordmark
 - [x] `trapcat explain` to show why a user was flagged or blocked
 - [x] VPN, datacenter and Tor detection from public lists
 - [x] Local HTTP API, so any service can ask for a decision
-- [ ] Match names and client IDs with banned users
+- [x] Match names and client IDs with banned users
 - [ ] nftables blocking
 - [ ] TCP/IP fingerprinting
 - [ ] Integration SDK for multiplayer game platforms

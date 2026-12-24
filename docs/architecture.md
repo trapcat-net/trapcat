@@ -32,11 +32,11 @@ event ──► collectors ──► signals ──► scorer ──► decision
 | Step | Package | What it does |
 |---|---|---|
 | Event | `internal/event` | One connection: IP, port, protocol, time, and identifiers the service knows (name, client ID) |
-| Collectors | `internal/signals` | Each `Collector` looks at an event and returns `Signal`s with a weight and a human-readable reason. Today: the ban list, and VPN / datacenter / Tor IP lists |
+| Collectors | `internal/signals` | Each `Collector` looks at an event and returns `Signal`s with a weight and a human-readable reason. Today: the ban list, banned names and client IDs, and VPN / datacenter / Tor IP lists |
 | Scorer | `internal/score` | Adds the weights (clamped to 0-100) and returns a `Decision`: allow, flag or block, with the reasons |
 | Enforcer | `internal/enforce` | Carries out blocks. `log-only` today, nftables next |
 | Notifier | `internal/notify` | Tells admins about flags and blocks |
-| Store | `internal/store` | Bans now, fingerprints later. SQLite on disk, plus an in-memory store for tests |
+| Store | `internal/store` | Bans with names and hashed client IDs now, fingerprints later. SQLite on disk, plus an in-memory store for tests |
 | Agent | `internal/agent` | Builds the pipeline from the config and runs events through it |
 
 Every step is a Go interface, so new signal sources, firewalls, notification
@@ -65,6 +65,33 @@ connection without restarting the agent. The schema version is kept in
 SQLite's `user_version`; migrations run on start, and a database written by
 a newer build is refused rather than modified.
 
+## Recognizing a person
+
+A ban can hold names and client IDs next to the IP. The identity collector
+compares them with those of every new user:
+
+| Signal | Weight | Alone | On a banned IP (+60) |
+|---|---|---|---|
+| `banned_client_id` | +90 | block | block |
+| `banned_name` (same name) | +35 | allow | block |
+| `similar_name` | +25 | allow | block |
+
+Same means equal apart from case, accents, symbols and look-alike letters.
+Similar also ignores number tricks (`T0m`), added numbers and repeated
+letters, and allows one typo from 6 letters and two from 10.
+
+A name with the default `vpn` and `datacenter` lists reaches 80 at most, which
+flags. With a Tor exit that is on those lists too, the same name blocks.
+
+Client IDs are stored as SHA-256 hashes. That keeps them out of plain sight,
+but somebody with the database could still guess short IDs, so protect the
+file. Names are stored as text, because similar names cannot be found from a
+hash. Unbanning deletes both.
+
+The agent keeps banned names in memory. Every change to the bans raises a
+revision number in the database, and names are loaded again when it changes,
+so a ban from the command line counts for the next connection.
+
 ## IP lists
 
 VPN, datacenter and Tor lists are plain text files, one IP or CIDR per line,
@@ -89,10 +116,11 @@ internal/api/       local HTTP API
 internal/config/    configuration loading and validation
 internal/enforce/   enforcers (log-only; nftables planned)
 internal/event/     the Event type
+internal/identity/  name comparison and client ID hashing
 internal/iplist/    IP range sets, list files and downloads
 internal/notify/    notifiers
 internal/score/     scoring and decisions
-internal/signals/   Signal type, Collector interface, ban-list and IP-list collectors
+internal/signals/   Signal type, Collector interface, ban-list, identity and IP-list collectors
 internal/store/     Store interface, SQLite and in-memory stores, schema migrations
 internal/version/   build information
 ```
