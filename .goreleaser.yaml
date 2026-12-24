@@ -27,6 +27,7 @@ archives:
     files:
       - LICENSE
       - README.md
+      - docs/api.md
       - CHANGELOG.md
       - configs/trapcat.example.yaml
       - deploy/systemd/trapcat.service
