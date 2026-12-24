@@ -18,7 +18,8 @@ type Signal struct {
 }
 
 // Collector looks at an event and returns the signals it found.
-// A collector that finds nothing returns no signals and no error.
+// A collector that finds nothing returns no signals and no error. One
+// that fails halfway may return what it found together with the error.
 type Collector interface {
 	Name() string
 	Collect(ctx context.Context, ev event.Event) ([]Signal, error)
@@ -39,7 +40,6 @@ func CollectAll(ctx context.Context, collectors []Collector, ev event.Event) ([]
 		sigs, err := c.Collect(ctx, ev)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("collector %s: %w", c.Name(), err))
-			continue
 		}
 		all = append(all, sigs...)
 	}
