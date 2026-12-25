@@ -82,6 +82,7 @@ Errors look like `{"error": "what went wrong"}`.
 |---|---|
 | 400 | The request is wrong; the message says which field |
 | 401 | The token is missing or wrong |
+| 404 | There is no such ban or attempt |
 | 413 | The request is larger than 16 KiB |
 | 500 | Trapcat could not judge the connection or save the ban; see its log |
 
@@ -117,8 +118,43 @@ The answer has status 201:
 could not be used, such as the client ID `unknown`; the ban is saved without
 them.
 
+To ban a user from the list of attempts, send `attempt_id` instead of `ip` and
+`identifiers`. Trapcat then bans the IP, name and client ID of that attempt.
+
 There is one ban per IP. Banning the same IP again replaces the reason and
 duration, and adds the new name and client ID to the ones already known.
+
+## GET /v1/attempts
+
+Users who were flagged or blocked, newest first. `?limit=` sets how many, from
+1 to 1000 (default 200).
+
+```json
+{"attempts": [{
+  "id": 12, "ip": "203.0.113.7", "service": "game-server", "name": "Tom",
+  "action": "flag", "score": 60, "reasons": ["IP 203.0.113.7 is on the ban list"],
+  "first": "2026-12-25T12:00:00Z", "last": "2026-12-25T12:05:00Z", "tries": 3
+}]}
+```
+
+The same user on the same IP and service is one attempt; `tries` counts them,
+and `action`, `score` and `reasons` are those of the last try. Client IDs are
+never returned.
+
+## GET /v1/bans
+
+All active bans. `client_ids` is how many client IDs are known.
+
+```json
+{"bans": [{
+  "ip": "203.0.113.7", "reason": "cheating", "names": ["Tom"], "client_ids": 1,
+  "created": "2026-12-25T12:00:00Z", "expires": null
+}]}
+```
+
+## DELETE /v1/bans/{ip}
+
+Lifts the ban on an IP. Answers with status 204, or 404 if it is not banned.
 
 ## GET /v1/health
 

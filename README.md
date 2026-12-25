@@ -93,6 +93,14 @@ Signals:
 
 A client ID blocks on its own. A name alone never does, because honest people share names. Client IDs are stored only as hashes.
 
+## Admin window
+
+`trapcat-gui` shows admins who tried to get in and why, and can ban and unban. It is a separate, small program for Windows, Linux and macOS.
+
+<p align="center"><img src="assets/gui.png" alt="The Trapcat admin window with a list of users who tried to get in" width="720"></p>
+
+Download it from the [latest release](https://github.com/trapcat-net/trapcat/releases/latest) and see [docs/gui.md](docs/gui.md) for how to connect.
+
 ## VPN, datacenter and Tor detection
 
 Trapcat downloads public lists of VPN, datacenter and Tor exit ranges and checks every connection against them. Run `trapcat lists update` once after installing; the included systemd timer (`trapcat-lists.timer`) then refreshes them daily, and a running agent picks up new lists within a minute.
@@ -137,8 +145,10 @@ See [docs/architecture.md](docs/architecture.md) for how the pipeline works.
 
 ```
 cmd/trapcat/        the trapcat binary (CLI entry point)
+cmd/trapcat-gui/    the admin window
 internal/agent/     the detection pipeline
 internal/api/       local HTTP API for your services
+internal/client/    client for the API
 internal/config/    config loading and validation
 internal/event/     a connection attempt
 internal/signals/   evidence collectors (ban list, IP lists)
@@ -148,6 +158,7 @@ internal/score/     risk score and decisions
 internal/store/     ban storage
 internal/enforce/   blocking (log-only, nftables planned)
 internal/notify/    admin notifications
+internal/wire/      JSON types of the API
 internal/version/   version and build information
 configs/            example configuration
 deploy/systemd/     systemd service and list-update timer
@@ -164,6 +175,7 @@ assets/             logo and wordmark
 - [x] VPN, datacenter and Tor detection from public lists
 - [x] Local HTTP API, so any service can ask for a decision
 - [x] Match names and client IDs with banned users
+- [x] Admin window: who tried to get in, ban and unban
 - [ ] nftables blocking
 - [ ] TCP/IP fingerprinting
 - [ ] Integration SDK for multiplayer game platforms

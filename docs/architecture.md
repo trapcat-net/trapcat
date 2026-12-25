@@ -57,6 +57,14 @@ is required, even on loopback, because any local process could otherwise
 query it. If blocking in the firewall fails, the caller still gets the
 `block` decision and can refuse the connection itself. See [api.md](api.md).
 
+## Attempts
+
+`Agent.Handle` records every flagged or blocked user, so admins can see who
+tried to get in. Allowed users are never recorded. The same user on the same IP
+and service is one row with a counter, at most 10,000 rows are kept, and rows
+older than `storage.keep_attempts_days` are deleted every hour. Client IDs are
+stored as hashes, as in bans.
+
 ## Storage
 
 Bans live in one SQLite file (`storage.path`). The agent and CLI commands
@@ -111,8 +119,10 @@ to look closer, not proof of ban evasion.
 
 ```
 cmd/trapcat/        CLI entry point
+cmd/trapcat-gui/    admin window (Tk, no C compiler needed)
 internal/agent/     the pipeline
 internal/api/       local HTTP API
+internal/client/    client for the API, used by the admin window
 internal/config/    configuration loading and validation
 internal/enforce/   enforcers (log-only; nftables planned)
 internal/event/     the Event type
@@ -123,6 +133,7 @@ internal/score/     scoring and decisions
 internal/signals/   Signal type, Collector interface, ban-list, identity and IP-list collectors
 internal/store/     Store interface, SQLite and in-memory stores, schema migrations
 internal/version/   build information
+internal/wire/      JSON types shared by the API and its client
 ```
 
 Planned packages: `internal/capture` (packet capture), `internal/fingerprint`.
