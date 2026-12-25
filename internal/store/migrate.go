@@ -27,6 +27,22 @@ var migrations = []string{
 	CREATE INDEX ban_identities_value ON ban_identities (kind, value);
 	CREATE TABLE revision (n INTEGER NOT NULL);
 	INSERT INTO revision (n) VALUES (0)`,
+	// 3: users who were flagged or blocked
+	`CREATE TABLE attempts (
+		id        INTEGER PRIMARY KEY AUTOINCREMENT,
+		ip        TEXT NOT NULL,
+		service   TEXT NOT NULL,
+		name      TEXT NOT NULL,
+		client_id TEXT NOT NULL,
+		action    TEXT NOT NULL,
+		score     INTEGER NOT NULL,
+		reasons   TEXT NOT NULL,
+		first     INTEGER NOT NULL,
+		last      INTEGER NOT NULL,
+		tries     INTEGER NOT NULL,
+		UNIQUE (ip, service, name, client_id)
+	);
+	CREATE INDEX attempts_last ON attempts (last)`,
 }
 
 // migrate brings the database schema up to date. It records the

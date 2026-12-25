@@ -20,6 +20,9 @@ type Memory struct {
 	bans map[netip.Addr]Ban
 	rev  int64
 	now  func() time.Time
+
+	attempts []Attempt // oldest first
+	lastID   int64
 }
 
 // NewMemory returns an empty in-memory store.

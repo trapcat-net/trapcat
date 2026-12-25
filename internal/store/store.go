@@ -37,6 +37,26 @@ func (b Ban) Active(now time.Time) bool {
 	return b.Expires.IsZero() || now.Before(b.Expires)
 }
 
+// Attempt is a user who was flagged or blocked. The same user trying
+// again from the same IP raises Tries instead of adding an attempt.
+type Attempt struct {
+	ID       int64
+	IP       netip.Addr
+	Service  string
+	Name     string            // may be empty
+	ClientID identity.ClientID // may be empty
+	Action   string            // "flag" or "block", of the last try
+	Score    int               // of the last try
+	Reasons  []string          // of the last try
+	First    time.Time
+	Last     time.Time
+	Tries    int
+}
+
+// MaxAttempts is how many attempts are kept. The oldest are dropped, so
+// a flood of connections cannot fill the disk.
+const MaxAttempts = 10_000
+
 // Store is where trapcat keeps its data. Implementations must be safe
 // for concurrent use.
 type Store interface {
@@ -58,6 +78,15 @@ type Store interface {
 	Revision(ctx context.Context) (int64, error)
 	// Bans returns all active bans.
 	Bans(ctx context.Context) ([]Ban, error)
+	// RecordAttempt saves an attempt made at a.Last. ID, First and Tries
+	// are worked out by the store.
+	RecordAttempt(ctx context.Context, a Attempt) error
+	// Attempts returns the latest attempts, newest first.
+	Attempts(ctx context.Context, limit int) ([]Attempt, error)
+	// Attempt returns one attempt, or ErrNotFound.
+	Attempt(ctx context.Context, id int64) (Attempt, error)
+	// DeleteAttempts forgets attempts last made before the given time.
+	DeleteAttempts(ctx context.Context, before time.Time) error
 	// Close releases the store's resources.
 	Close() error
 }

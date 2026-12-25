@@ -1,0 +1,60 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+)
+
+func (m *Memory) RecordAttempt(_ context.Context, a Attempt) error {
+	if !a.IP.IsValid() {
+		return errors.New("store: attempt needs a valid IP")
+	}
+	a.IP = key(a.IP)
+	a.Reasons = slices.Clone(a.Reasons)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	same := func(o Attempt) bool {
+		return o.IP == a.IP && o.Service == a.Service && o.Name == a.Name && o.ClientID == a.ClientID
+	}
+	if i := slices.IndexFunc(m.attempts, same); i >= 0 {
+		old := m.attempts[i]
+		a.ID, a.First, a.Tries = old.ID, old.First, old.Tries+1
+		m.attempts = slices.Delete(m.attempts, i, i+1)
+	} else {
+		m.lastID++
+		a.ID, a.First, a.Tries = m.lastID, a.Last, 1
+	}
+	m.attempts = append(m.attempts, a)
+	if extra := len(m.attempts) - MaxAttempts; extra > 0 {
+		m.attempts = slices.Delete(m.attempts, 0, extra)
+	}
+	return nil
+}
+
+func (m *Memory) Attempts(_ context.Context, limit int) ([]Attempt, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := slices.Clone(m.attempts[max(0, len(m.attempts)-limit):])
+	slices.Reverse(out)
+	return append([]Attempt{}, out...), nil
+}
+
+func (m *Memory) Attempt(_ context.Context, id int64) (Attempt, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, a := range m.attempts {
+		if a.ID == id {
+			return a, nil
+		}
+	}
+	return Attempt{}, ErrNotFound
+}
+
+func (m *Memory) DeleteAttempts(_ context.Context, before time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.attempts = slices.DeleteFunc(m.attempts, func(a Attempt) bool { return a.Last.Before(before) })
+	return nil
+}
