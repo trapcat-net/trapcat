@@ -2,10 +2,13 @@ package agent
 
 import (
 	"context"
+	"net"
 	"testing"
 	"time"
 
+	"github.com/trapcat-net/trapcat/internal/config"
 	"github.com/trapcat-net/trapcat/internal/event"
+	"github.com/trapcat-net/trapcat/internal/honeypot"
 	"github.com/trapcat-net/trapcat/internal/store"
 )
 
@@ -49,5 +52,50 @@ func TestOldAttemptsArePruned(t *testing.T) {
 	a.pruneAttempts(c, time.Hour)
 	if got, _ := a.Store.Attempts(ctx, 10); len(got) != 1 || got[0].Name != "new" {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestRunServesHoneypot(t *testing.T) {
+	a, _ := newTestAgent(t)
+	a.Honeypot = config.Honeypot{Listen: freeAddr(t), Ban: true}
+	c, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- a.Run(c) }()
+
+	addr := a.Honeypot.Listen
+	var conn net.Conn
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var err error
+		if conn, err = net.Dial("tcp", addr); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("honeypot did not come up: %v", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	_ = conn.Close()
+
+	// The connection (from loopback) is recorded but, being loopback, not banned.
+	var got []store.Attempt
+	for time.Now().Before(deadline) {
+		if got, _ = a.Store.Attempts(ctx, 10); len(got) == 1 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(got) != 1 || got[0].Service != honeypot.Service || got[0].Action != "block" {
+		t.Fatalf("got %+v", got)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Run did not stop")
 	}
 }

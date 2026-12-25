@@ -17,6 +17,7 @@ import (
 	"github.com/trapcat-net/trapcat/internal/config"
 	"github.com/trapcat-net/trapcat/internal/enforce"
 	"github.com/trapcat-net/trapcat/internal/event"
+	"github.com/trapcat-net/trapcat/internal/honeypot"
 	"github.com/trapcat-net/trapcat/internal/notify"
 	"github.com/trapcat-net/trapcat/internal/score"
 	"github.com/trapcat-net/trapcat/internal/signals"
@@ -32,7 +33,8 @@ type Agent struct {
 	Enforcer   enforce.Enforcer
 	Notifier   notify.Notifier
 	Log        *slog.Logger
-	API        config.API // served by Run if enabled
+	API        config.API      // served by Run if enabled
+	Honeypot   config.Honeypot // decoy port, served by Run if enabled
 
 	// KeepAttempts is how long flagged and blocked users are remembered.
 	// Zero records nobody.
@@ -61,6 +63,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 		Notifier:   notify.New(cfg.Actions.Notify, log),
 		Log:        log,
 		API:        cfg.API,
+		Honeypot:   cfg.Honeypot,
 
 		KeepAttempts: time.Duration(cfg.Storage.KeepAttemptsDays) * 24 * time.Hour,
 		lists:        loadLists(cfg.Detection, log),
@@ -153,6 +156,25 @@ func (a *Agent) Run(ctx context.Context) error {
 		a.Log.Warn("no connections to judge: the API is off; set api.listen and api.token to use it")
 	}
 
+	if a.Honeypot.Enabled() {
+		ln, err := a.listen(ctx, a.Honeypot.Listen, "honeypot")
+		if err != nil {
+			return errors.Join(err, a.Close())
+		}
+		hp := &honeypot.Server{
+			Store:  a.Store,
+			Ban:    a.Honeypot.Ban,
+			BanFor: time.Duration(a.Honeypot.BanDays) * 24 * time.Hour,
+			Banner: a.Honeypot.Banner,
+			Log:    a.Log,
+		}
+		wg.Go(func() {
+			if err := hp.Serve(ctx, ln); err != nil {
+				cancel(fmt.Errorf("honeypot: %w", err))
+			}
+		})
+	}
+
 	wg.Go(func() { a.pruneAttempts(ctx, pruneInterval) })
 	a.watchLists(ctx, ListReloadInterval) // returns at once if there are no lists
 	<-ctx.Done()
@@ -167,13 +189,25 @@ func (a *Agent) Run(ctx context.Context) error {
 }
 
 func (a *Agent) listenAPI(ctx context.Context) (net.Listener, error) {
-	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", a.API.Listen)
+	ln, err := a.listen(ctx, a.API.Listen, "api")
 	if err != nil {
-		return nil, fmt.Errorf("api: %w", err)
+		return nil, err
 	}
 	a.Log.Info("API listening", "addr", ln.Addr().String())
 	if ap, err := netip.ParseAddrPort(ln.Addr().String()); err == nil && !ap.Addr().IsLoopback() {
 		a.Log.Warn("the API is reachable from other machines and is not encrypted; restrict it with a firewall", "addr", ap.String())
+	}
+	return ln, nil
+}
+
+// listen opens a TCP listener, labeling errors with what it is for.
+func (a *Agent) listen(ctx context.Context, addr, what string) (net.Listener, error) {
+	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	if what == "honeypot" {
+		a.Log.Info("honeypot listening", "addr", ln.Addr().String())
 	}
 	return ln, nil
 }
