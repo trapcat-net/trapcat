@@ -2,6 +2,20 @@
 
 Each release is a numbered build, from Build 1 on. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 7 · Paw
+
+### Features
+
+- Honeypot: a decoy port (`honeypot.listen`). Anyone who connects is recorded and banned, and the connection is held open (a tarpit) to waste a scanner's time
+- A honeypot ban also protects your real services: the ban list blocks that address the next time it connects through the API
+- New glossy 3D app icon for `trapcat-gui`, made from the organization avatar (also the Windows `.exe` icon)
+
+### Notes
+
+- The honeypot is off by default. Point it at a port that no real service uses
+- Connections from localhost are recorded but never banned, so you can test without locking yourself out
+- It never sends anything harmful: it only records, bans, and stalls
+
 ## Build 6 · Paw
 
 ### Features
