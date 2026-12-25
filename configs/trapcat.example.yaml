@@ -29,7 +29,7 @@ scoring:
 actions:
   firewall: none        # "none" only logs; "nftables" is planned for a later build
   notify:
-    discord_webhook: ""
+    discord_webhook: ""   # Discord channel webhook: Channel settings > Integrations > Webhooks
 
 storage:
   path: /var/lib/trapcat/trapcat.db   # SQLite database

@@ -101,6 +101,18 @@ A client ID blocks on its own. A name alone never does, because honest people sh
 
 Download it from the [latest release](https://github.com/trapcat-net/trapcat/releases/latest) and see [docs/gui.md](docs/gui.md) for how to connect.
 
+## Discord notifications
+
+Get a message in a Discord channel whenever Trapcat flags or blocks someone. Create a webhook in the channel (**Channel settings → Integrations → Webhooks**) and paste its URL:
+
+```yaml
+actions:
+  notify:
+    discord_webhook: "https://discord.com/api/webhooks/..."
+```
+
+Each message shows the name, IP, score and every reason. Trapcat sends at most one message per user every 10 minutes, never pings anyone (a user called `@everyone` stays harmless), and never sends client IDs. Keep the webhook URL secret: anyone who has it can post to your channel.
+
 ## Honeypot (decoy port)
 
 Open a fake port that none of your real services use. Anyone who connects is scanning your server, so Trapcat bans them and holds their connection open to waste their time. Because they are now banned, your real services refuse them too.
@@ -190,6 +202,7 @@ assets/             logo and wordmark
 - [x] Match names and client IDs with banned users
 - [x] Admin window: who tried to get in, ban and unban
 - [x] Honeypot: a decoy port that bans and tarpits scanners
+- [x] Discord notifications
 - [ ] nftables blocking
 - [ ] TCP/IP fingerprinting
 - [ ] Integration SDK for multiplayer game platforms

@@ -35,7 +35,7 @@ event ──► collectors ──► signals ──► scorer ──► decision
 | Collectors | `internal/signals` | Each `Collector` looks at an event and returns `Signal`s with a weight and a human-readable reason. Today: the ban list, banned names and client IDs, and VPN / datacenter / Tor IP lists |
 | Scorer | `internal/score` | Adds the weights (clamped to 0-100) and returns a `Decision`: allow, flag or block, with the reasons |
 | Enforcer | `internal/enforce` | Carries out blocks. `log-only` today, nftables next |
-| Notifier | `internal/notify` | Tells admins about flags and blocks |
+| Notifier | `internal/notify` | Tells admins about flags and blocks: Discord, through a queue so a slow Discord never delays a decision |
 | Store | `internal/store` | Bans with names and hashed client IDs now, fingerprints later. SQLite on disk, plus an in-memory store for tests |
 | Agent | `internal/agent` | Builds the pipeline from the config and runs events through it |
 
