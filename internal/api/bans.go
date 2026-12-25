@@ -2,13 +2,16 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/trapcat-net/trapcat/internal/event"
 	"github.com/trapcat-net/trapcat/internal/identity"
 	"github.com/trapcat-net/trapcat/internal/store"
+	"github.com/trapcat-net/trapcat/internal/wire"
 )
 
 const (
@@ -16,43 +19,58 @@ const (
 	maxBanDuration = 100 * 365 * 24 * 60 * 60 // seconds, 100 years
 )
 
-// Banner is the part of store.Store that the API needs to add bans.
-type Banner interface {
+// Store is the part of store.Store that the API needs.
+type Store interface {
 	AddBan(ctx context.Context, b store.Ban) error
-}
-
-type banRequest struct {
-	IP              string            `json:"ip"`
-	Reason          string            `json:"reason"`
-	DurationSeconds int64             `json:"duration_seconds"` // 0 means forever
-	Identifiers     map[string]string `json:"identifiers"`
-}
-
-type banResponse struct {
-	IP      string     `json:"ip"`
-	Expires *time.Time `json:"expires"` // null means never
-	Ignored []string   `json:"ignored"` // identifiers that could not be used, and why
+	RemoveBan(ctx context.Context, ip netip.Addr) error
+	Bans(ctx context.Context) ([]store.Ban, error)
+	Attempt(ctx context.Context, id int64) (store.Attempt, error)
+	Attempts(ctx context.Context, limit int) ([]store.Attempt, error)
 }
 
 // ban bans a user by IP, name and client ID.
 func (s *Server) ban(w http.ResponseWriter, r *http.Request) {
-	var req banRequest
+	var req wire.BanRequest
 	if !s.read(w, r, &req) {
 		return
+	}
+	attempt := store.Attempt{}
+	if req.AttemptID != 0 {
+		if req.IP != "" || len(req.Identifiers) != 0 {
+			s.writeError(w, http.StatusBadRequest, "attempt_id: cannot be combined with ip or identifiers")
+			return
+		}
+		var err error
+		attempt, err = s.Store.Attempt(r.Context(), req.AttemptID)
+		if errors.Is(err, store.ErrNotFound) {
+			s.writeError(w, http.StatusNotFound, "attempt_id: this attempt is no longer known")
+			return
+		}
+		if err != nil {
+			s.storeError(w, r, err)
+			return
+		}
+		req.IP = attempt.IP.String()
 	}
 	b, ignored, err := newBan(req, time.Now())
 	if err != nil {
 		s.writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := s.Bans.AddBan(r.Context(), b); err != nil {
+	if attempt.Name != "" {
+		b.Names = append(b.Names, attempt.Name)
+	}
+	if attempt.ClientID != "" {
+		b.ClientIDs = append(b.ClientIDs, attempt.ClientID)
+	}
+	if err := s.Store.AddBan(r.Context(), b); err != nil {
 		s.Log.ErrorContext(r.Context(), "api: could not save the ban", "ip", b.IP, "err", err)
 		s.writeError(w, http.StatusInternalServerError, "could not save the ban")
 		return
 	}
 	s.Log.InfoContext(r.Context(), "banned through the API", "ip", b.IP, "reason", b.Reason, "ignored", ignored)
 
-	resp := banResponse{IP: b.IP.String(), Ignored: ignored}
+	resp := wire.BanResult{IP: b.IP.String(), Ignored: ignored}
 	if !b.Expires.IsZero() {
 		expires := b.Expires.UTC().Truncate(time.Second)
 		resp.Expires = &expires
@@ -62,7 +80,7 @@ func (s *Server) ban(w http.ResponseWriter, r *http.Request) {
 
 // newBan checks the request. An identifier that cannot be used does not
 // stop the ban: banning by IP alone is better than not banning at all.
-func newBan(req banRequest, now time.Time) (store.Ban, []string, error) {
+func newBan(req wire.BanRequest, now time.Time) (store.Ban, []string, error) {
 	ip, err := parseIP(req.IP)
 	if err != nil {
 		return store.Ban{}, nil, err

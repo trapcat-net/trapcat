@@ -12,11 +12,12 @@ import (
 	"time"
 
 	"github.com/trapcat-net/trapcat/internal/store"
+	"github.com/trapcat-net/trapcat/internal/wire"
 )
 
-func postBan(b Banner, body, token string) *httptest.ResponseRecorder {
+func postBan(b Store, body, token string) *httptest.ResponseRecorder {
 	s := newServer()
-	s.Bans = b
+	s.Store = b
 	req := httptest.NewRequest(http.MethodPost, "/v1/bans", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
 	rec := httptest.NewRecorder()
@@ -27,7 +28,7 @@ func postBan(b Banner, body, token string) *httptest.ResponseRecorder {
 func TestBan(t *testing.T) {
 	m := store.NewMemory()
 	rec := postBan(m, `{"ip":"203.0.113.7","reason":"cheating","duration_seconds":3600,"identifiers":{"name":"Tom","client_id":"a1b2c3"}}`, testToken)
-	var resp banResponse
+	var resp wire.BanResult
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || rec.Code != http.StatusCreated {
 		t.Fatalf("got %d %s %v", rec.Code, rec.Body, err)
 	}
@@ -52,22 +53,24 @@ func TestBanSkipsUnusableIdentifiers(t *testing.T) {
 	}
 }
 
-type brokenBans struct{}
+type brokenBans struct{ *store.Memory }
 
 func (brokenBans) AddBan(context.Context, store.Ban) error { return errors.New("secret detail") }
 
 func TestBanErrors(t *testing.T) {
 	cases := map[string]struct {
 		body, token string
-		bans        Banner
+		bans        Store
 		want        int
 	}{
-		"no token":    {`{"ip":"1.1.1.1"}`, "nope", store.NewMemory(), http.StatusUnauthorized},
-		"no ip":       {`{"reason":"x"}`, testToken, store.NewMemory(), http.StatusBadRequest},
-		"negative":    {`{"ip":"1.1.1.1","duration_seconds":-1}`, testToken, store.NewMemory(), http.StatusBadRequest},
-		"too long":    {`{"ip":"1.1.1.1","duration_seconds":9223372036854775807}`, testToken, store.NewMemory(), http.StatusBadRequest},
-		"bad reason":  {`{"ip":"1.1.1.1","reason":"a\u001b[2Jb"}`, testToken, store.NewMemory(), http.StatusBadRequest},
-		"store fails": {`{"ip":"1.1.1.1"}`, testToken, brokenBans{}, http.StatusInternalServerError},
+		"no token":        {`{"ip":"1.1.1.1"}`, "nope", store.NewMemory(), http.StatusUnauthorized},
+		"no ip":           {`{"reason":"x"}`, testToken, store.NewMemory(), http.StatusBadRequest},
+		"negative":        {`{"ip":"1.1.1.1","duration_seconds":-1}`, testToken, store.NewMemory(), http.StatusBadRequest},
+		"too long":        {`{"ip":"1.1.1.1","duration_seconds":9223372036854775807}`, testToken, store.NewMemory(), http.StatusBadRequest},
+		"bad reason":      {`{"ip":"1.1.1.1","reason":"a\u001b[2Jb"}`, testToken, store.NewMemory(), http.StatusBadRequest},
+		"unknown attempt": {`{"attempt_id":9}`, testToken, store.NewMemory(), http.StatusNotFound},
+		"attempt and ip":  {`{"attempt_id":9,"ip":"1.1.1.1"}`, testToken, store.NewMemory(), http.StatusBadRequest},
+		"store fails":     {`{"ip":"1.1.1.1"}`, testToken, brokenBans{}, http.StatusInternalServerError},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

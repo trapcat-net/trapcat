@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/netip"
 	"sync"
+	"time"
 
 	"github.com/trapcat-net/trapcat/internal/api"
 	"github.com/trapcat-net/trapcat/internal/config"
@@ -32,6 +33,10 @@ type Agent struct {
 	Notifier   notify.Notifier
 	Log        *slog.Logger
 	API        config.API // served by Run if enabled
+
+	// KeepAttempts is how long flagged and blocked users are remembered.
+	// Zero records nobody.
+	KeepAttempts time.Duration
 
 	lists []*watchedList // IP lists, reloaded when their files change
 }
@@ -56,7 +61,9 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 		Notifier:   notify.New(cfg.Actions.Notify, log),
 		Log:        log,
 		API:        cfg.API,
-		lists:      loadLists(cfg.Detection, log),
+
+		KeepAttempts: time.Duration(cfg.Storage.KeepAttemptsDays) * 24 * time.Hour,
+		lists:        loadLists(cfg.Detection, log),
 	}
 	for _, w := range a.lists {
 		a.Collectors = append(a.Collectors, w.c)
@@ -92,6 +99,9 @@ func (a *Agent) Handle(ctx context.Context, ev event.Event) (score.Decision, err
 		return d, err
 	}
 
+	if d.Action != score.Allow {
+		a.record(ctx, ev, d)
+	}
 	switch d.Action {
 	case score.Allow:
 		a.Log.DebugContext(ctx, "allow", "ip", ev.IP, "service", ev.Service, "score", d.Score)
@@ -133,7 +143,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		if err != nil {
 			return errors.Join(err, a.Close())
 		}
-		srv := &api.Server{Judge: a, Bans: a.Store, Services: a.Services, Token: a.API.Token, Log: a.Log}
+		srv := &api.Server{Judge: a, Store: a.Store, Services: a.Services, Token: a.API.Token, Log: a.Log}
 		wg.Go(func() {
 			if err := srv.Serve(ctx, ln); err != nil {
 				cancel(fmt.Errorf("api: %w", err))
@@ -143,6 +153,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		a.Log.Warn("no connections to judge: the API is off; set api.listen and api.token to use it")
 	}
 
+	wg.Go(func() { a.pruneAttempts(ctx, pruneInterval) })
 	a.watchLists(ctx, ListReloadInterval) // returns at once if there are no lists
 	<-ctx.Done()
 	wg.Wait() // requests still running need the store

@@ -32,7 +32,8 @@ actions:
     discord_webhook: ""
 
 storage:
-  path: /var/lib/trapcat/trapcat.db   # SQLite database for bans
+  path: /var/lib/trapcat/trapcat.db   # SQLite database
+  keep_attempts_days: 30   # how long to remember flagged and blocked users; 0 = never record
 
 # Local API: your service asks trapcat about every user who connects.
 # Off until you set both values. See docs/api.md.

@@ -44,6 +44,7 @@ func TestValidateErrors(t *testing.T) {
 		"bad protocol":   "protect:\n  - {name: a, port: 40000, protocol: icmp}\n",
 		"duplicate":      "protect:\n  - {name: a, port: 40000, protocol: udp}\n  - {name: b, port: 40000, protocol: udp}\n",
 		"bad thresholds": "protect:\n  - {name: a, port: 40000, protocol: udp}\nscoring: {flag_above: 90, block_above: 80}\n",
+		"bad retention":  "protect:\n  - {name: a, port: 40000, protocol: udp}\nstorage: {keep_attempts_days: -1}\n",
 		"bad firewall":   "protect:\n  - {name: a, port: 40000, protocol: udp}\nactions: {firewall: iptables}\n",
 	}
 	for name, body := range cases {

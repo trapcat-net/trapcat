@@ -89,7 +89,8 @@ type Notify struct {
 
 // Storage is where trapcat keeps its local database.
 type Storage struct {
-	Path string `yaml:"path"`
+	Path             string `yaml:"path"`
+	KeepAttemptsDays int    `yaml:"keep_attempts_days"` // flagged and blocked users; 0 records none
 }
 
 // API is the local HTTP API that services call when someone connects.
@@ -129,7 +130,7 @@ func Default() Config {
 		},
 		Scoring: Scoring{FlagAbove: 50, BlockAbove: 80},
 		Actions: Actions{Firewall: "none"},
-		Storage: Storage{Path: "/var/lib/trapcat/trapcat.db"},
+		Storage: Storage{Path: "/var/lib/trapcat/trapcat.db", KeepAttemptsDays: 30},
 	}
 }
 
@@ -186,6 +187,9 @@ func (c Config) Validate() error {
 	}
 	if c.Storage.Path == "" {
 		errs = append(errs, errors.New("storage.path is required"))
+	}
+	if d := c.Storage.KeepAttemptsDays; d < 0 || d > 3650 {
+		errs = append(errs, fmt.Errorf("storage.keep_attempts_days: %d is out of range 0-3650", d))
 	}
 	errs = append(errs, c.API.validate()...)
 	return errors.Join(errs...)

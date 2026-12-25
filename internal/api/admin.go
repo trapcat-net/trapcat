@@ -1,0 +1,87 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/trapcat-net/trapcat/internal/store"
+	"github.com/trapcat-net/trapcat/internal/wire"
+)
+
+// How many attempts one request returns.
+const (
+	defaultAttempts = 200
+	maxAttempts     = 1000
+)
+
+// attempts lists the users who were flagged or blocked, newest first.
+func (s *Server) attempts(w http.ResponseWriter, r *http.Request) {
+	limit := defaultAttempts
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > maxAttempts {
+			s.writeError(w, http.StatusBadRequest, "limit: must be between 1 and "+strconv.Itoa(maxAttempts))
+			return
+		}
+		limit = n
+	}
+	found, err := s.Store.Attempts(r.Context(), limit)
+	if err != nil {
+		s.storeError(w, r, err)
+		return
+	}
+	resp := wire.Attempts{Attempts: make([]wire.Attempt, 0, len(found))}
+	for _, a := range found {
+		resp.Attempts = append(resp.Attempts, wire.Attempt{
+			ID: a.ID, IP: a.IP.String(), Service: a.Service, Name: a.Name, Action: a.Action, Score: a.Score,
+			Reasons: append([]string{}, a.Reasons...), First: a.First, Last: a.Last, Tries: a.Tries,
+		})
+	}
+	s.writeJSON(w, http.StatusOK, resp)
+}
+
+// bans lists the active bans.
+func (s *Server) bans(w http.ResponseWriter, r *http.Request) {
+	found, err := s.Store.Bans(r.Context())
+	if err != nil {
+		s.storeError(w, r, err)
+		return
+	}
+	resp := wire.Bans{Bans: make([]wire.Ban, 0, len(found))}
+	for _, b := range found {
+		ban := wire.Ban{
+			IP: b.IP.String(), Reason: b.Reason, Names: append([]string{}, b.Names...),
+			ClientIDs: len(b.ClientIDs), Created: b.Created,
+		}
+		if !b.Expires.IsZero() {
+			ban.Expires = &b.Expires
+		}
+		resp.Bans = append(resp.Bans, ban)
+	}
+	s.writeJSON(w, http.StatusOK, resp)
+}
+
+// unban lifts the ban on an IP.
+func (s *Server) unban(w http.ResponseWriter, r *http.Request) {
+	ip, err := parseIP(r.PathValue("ip"))
+	if err != nil {
+		s.writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := s.Store.RemoveBan(r.Context(), ip); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			s.writeError(w, http.StatusNotFound, ip.String()+" is not banned")
+			return
+		}
+		s.storeError(w, r, err)
+		return
+	}
+	s.Log.InfoContext(r.Context(), "unbanned through the API", "ip", ip)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) storeError(w http.ResponseWriter, r *http.Request, err error) {
+	s.Log.ErrorContext(r.Context(), "api: database error", "path", r.URL.Path, "err", err)
+	s.writeError(w, http.StatusInternalServerError, "database error, see the trapcat log")
+}

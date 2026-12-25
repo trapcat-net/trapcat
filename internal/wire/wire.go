@@ -1,0 +1,59 @@
+// Package wire holds the JSON types that the API and its clients share.
+package wire
+
+import "time"
+
+// Attempt is a user who was flagged or blocked.
+type Attempt struct {
+	ID      int64     `json:"id"`
+	IP      string    `json:"ip"`
+	Service string    `json:"service"`
+	Name    string    `json:"name"`   // may be empty
+	Action  string    `json:"action"` // flag or block, of the last try
+	Score   int       `json:"score"`
+	Reasons []string  `json:"reasons"`
+	First   time.Time `json:"first"`
+	Last    time.Time `json:"last"`
+	Tries   int       `json:"tries"`
+}
+
+// Attempts is the answer to GET /v1/attempts.
+type Attempts struct {
+	Attempts []Attempt `json:"attempts"`
+}
+
+// Ban is an active ban.
+type Ban struct {
+	IP        string     `json:"ip"`
+	Reason    string     `json:"reason"`
+	Names     []string   `json:"names"`
+	ClientIDs int        `json:"client_ids"` // how many are known
+	Created   time.Time  `json:"created"`
+	Expires   *time.Time `json:"expires"` // null means never
+}
+
+// Bans is the answer to GET /v1/bans.
+type Bans struct {
+	Bans []Ban `json:"bans"`
+}
+
+// BanRequest is the body of POST /v1/bans. Give either IP or AttemptID.
+type BanRequest struct {
+	IP              string            `json:"ip,omitempty"`
+	AttemptID       int64             `json:"attempt_id,omitempty"` // ban the user of this attempt
+	Reason          string            `json:"reason,omitempty"`
+	DurationSeconds int64             `json:"duration_seconds,omitempty"` // 0 means forever
+	Identifiers     map[string]string `json:"identifiers,omitempty"`
+}
+
+// BanResult is the answer to POST /v1/bans.
+type BanResult struct {
+	IP      string     `json:"ip"`
+	Expires *time.Time `json:"expires"` // null means never
+	Ignored []string   `json:"ignored"` // identifiers that could not be used, and why
+}
+
+// Error is the answer to a request that failed.
+type Error struct {
+	Error string `json:"error"`
+}

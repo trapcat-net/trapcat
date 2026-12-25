@@ -18,6 +18,7 @@ import (
 	"github.com/trapcat-net/trapcat/internal/config"
 	"github.com/trapcat-net/trapcat/internal/event"
 	"github.com/trapcat-net/trapcat/internal/score"
+	"github.com/trapcat-net/trapcat/internal/wire"
 )
 
 // shutdownTimeout is how long running requests may take to finish when
@@ -32,7 +33,7 @@ type Judge interface {
 // Server serves the API.
 type Server struct {
 	Judge    Judge
-	Bans     Banner
+	Store    Store
 	Services []config.Service // the protected services callers may name
 	Token    string           // bearer token every caller must send; empty refuses everyone
 	Log      *slog.Logger
@@ -43,7 +44,10 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", s.health)
 	mux.HandleFunc("POST /v1/connections", s.auth(s.connection))
+	mux.HandleFunc("GET /v1/attempts", s.auth(s.attempts))
+	mux.HandleFunc("GET /v1/bans", s.auth(s.bans))
 	mux.HandleFunc("POST /v1/bans", s.auth(s.ban))
+	mux.HandleFunc("DELETE /v1/bans/{ip}", s.auth(s.unban))
 	return mux
 }
 
@@ -104,7 +108,7 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (s *Server) writeError(w http.ResponseWriter, status int, msg string) {
-	s.writeJSON(w, status, map[string]string{"error": msg})
+	s.writeJSON(w, status, wire.Error{Error: msg})
 }
 
 func (s *Server) writeJSON(w http.ResponseWriter, status int, v any) {
