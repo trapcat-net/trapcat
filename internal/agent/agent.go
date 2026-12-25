@@ -175,6 +175,9 @@ func (a *Agent) Run(ctx context.Context) error {
 		})
 	}
 
+	if r, ok := a.Notifier.(notify.Runner); ok {
+		wg.Go(func() { r.Run(ctx) })
+	}
 	wg.Go(func() { a.pruneAttempts(ctx, pruneInterval) })
 	a.watchLists(ctx, ListReloadInterval) // returns at once if there are no lists
 	<-ctx.Done()

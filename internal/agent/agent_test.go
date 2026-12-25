@@ -176,3 +176,30 @@ func TestRunStopsOnCancel(t *testing.T) {
 		t.Fatal("Run did not stop after cancel")
 	}
 }
+
+// runningNotifier records whether the agent started it.
+type runningNotifier struct{ started chan struct{} }
+
+func (runningNotifier) Notify(context.Context, event.Event, score.Decision) error { return nil }
+func (n runningNotifier) Run(ctx context.Context) {
+	close(n.started)
+	<-ctx.Done()
+}
+
+func TestRunStartsBackgroundNotifier(t *testing.T) {
+	a, _ := newTestAgent(t)
+	n := runningNotifier{started: make(chan struct{})}
+	a.Notifier = n
+	c, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- a.Run(c) }()
+	select {
+	case <-n.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the notifier was not started")
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
