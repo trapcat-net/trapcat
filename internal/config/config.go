@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 )
@@ -25,6 +26,7 @@ type Config struct {
 	Actions   Actions   `yaml:"actions"`
 	Storage   Storage   `yaml:"storage"`
 	API       API       `yaml:"api"`
+	Honeypot  Honeypot  `yaml:"honeypot"`
 }
 
 // Service is one port that trapcat protects.
@@ -93,6 +95,35 @@ type Storage struct {
 	KeepAttemptsDays int    `yaml:"keep_attempts_days"` // flagged and blocked users; 0 records none
 }
 
+// Honeypot is a decoy port. Anyone who connects to it is recorded and,
+// by default, banned. No real user ever talks to it.
+type Honeypot struct {
+	Listen  string `yaml:"listen"`   // IP:port, e.g. "0.0.0.0:2222"; empty turns it off
+	Ban     bool   `yaml:"ban"`      // ban addresses that connect
+	BanDays int    `yaml:"ban_days"` // how long; 0 means forever
+	Banner  string `yaml:"banner"`   // optional text sent to make the port look real
+}
+
+// Enabled reports whether the honeypot should be served.
+func (h Honeypot) Enabled() bool { return h.Listen != "" }
+
+func (h Honeypot) validate() []error {
+	if !h.Enabled() {
+		return nil
+	}
+	var errs []error
+	if ap, err := netip.ParseAddrPort(h.Listen); err != nil || ap.Port() == 0 {
+		errs = append(errs, fmt.Errorf("honeypot.listen: %q must be IP:port, for example 0.0.0.0:2222", h.Listen))
+	}
+	if h.BanDays < 0 || h.BanDays > 3650 {
+		errs = append(errs, fmt.Errorf("honeypot.ban_days: %d is out of range 0-3650", h.BanDays))
+	}
+	if len(h.Banner) > 512 || !utf8.ValidString(h.Banner) {
+		errs = append(errs, errors.New("honeypot.banner: must be text of at most 512 bytes"))
+	}
+	return errs
+}
+
 // API is the local HTTP API that services call when someone connects.
 type API struct {
 	Listen string `yaml:"listen"` // IP:port, e.g. "127.0.0.1:8787"; empty turns the API off
@@ -128,9 +159,10 @@ func Default() Config {
 			ListsDir: "/var/lib/trapcat/lists",
 			Lists:    DefaultLists(),
 		},
-		Scoring: Scoring{FlagAbove: 50, BlockAbove: 80},
-		Actions: Actions{Firewall: "none"},
-		Storage: Storage{Path: "/var/lib/trapcat/trapcat.db", KeepAttemptsDays: 30},
+		Scoring:  Scoring{FlagAbove: 50, BlockAbove: 80},
+		Actions:  Actions{Firewall: "none"},
+		Honeypot: Honeypot{Ban: true},
+		Storage:  Storage{Path: "/var/lib/trapcat/trapcat.db", KeepAttemptsDays: 30},
 	}
 }
 
@@ -192,6 +224,7 @@ func (c Config) Validate() error {
 		errs = append(errs, fmt.Errorf("storage.keep_attempts_days: %d is out of range 0-3650", d))
 	}
 	errs = append(errs, c.API.validate()...)
+	errs = append(errs, c.Honeypot.validate()...)
 	return errors.Join(errs...)
 }
 
