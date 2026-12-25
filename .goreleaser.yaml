@@ -13,7 +13,6 @@ builds:
       - -trimpath
     ldflags:
       - -s -w
-      - -X github.com/trapcat-net/trapcat/internal/version.Version={{ .Tag }}
       - -X github.com/trapcat-net/trapcat/internal/version.Commit={{ .ShortCommit }}
       - -X github.com/trapcat-net/trapcat/internal/version.Build={{ .Env.BUILD }}
       - -X github.com/trapcat-net/trapcat/internal/version.Codename={{ .Env.CODENAME }}
@@ -23,7 +22,7 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
-    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    name_template: "{{ .ProjectName }}_build-{{ .Env.BUILD }}_{{ .Os }}_{{ .Arch }}"
     files:
       - LICENSE
       - README.md
@@ -37,5 +36,7 @@ archives:
 checksum:
   name_template: checksums.txt
 
+# The workflow publishes the release itself, because GoReleaser only
+# accepts version tags like v1.2.3 and trapcat tags are build-N.
 release:
-  name_template: "Build {{ .Env.BUILD }} · {{ .Env.CODENAME }} ({{ .Tag }})"
+  disable: true

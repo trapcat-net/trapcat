@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["build-*"]
 
 permissions:
   contents: write
@@ -19,7 +19,9 @@ jobs:
           go-version-file: go.mod
       - name: Work out build number and codename
         run: |
-          echo "BUILD=$(git tag --list 'v*' --merged HEAD | wc -l | tr -d ' ')" >> "$GITHUB_ENV"
+          BUILD="${GITHUB_REF_NAME#build-}"
+          [[ "$BUILD" =~ ^[1-9][0-9]*$ ]] || { echo "tag must be build-N, got $GITHUB_REF_NAME"; exit 1; }
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
           echo "CODENAME=$(grep -oP 'Codename\s*=\s*"\K[^"]+' internal/version/version.go)" >> "$GITHUB_ENV"
       - name: Release notes from CHANGELOG
         run: |
@@ -27,9 +29,17 @@ jobs:
           test -s "$RUNNER_TEMP/notes.md" || { echo "CHANGELOG.md has no section for Build ${BUILD}"; exit 1; }
       - name: Test
         run: go test ./...
-      - uses: goreleaser/goreleaser-action@v6
+      - name: Build archives
+        uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"
-          args: release --clean --release-notes ${{ runner.temp }}/notes.md
+          args: release --clean --skip=publish,validate
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GORELEASER_CURRENT_TAG: v0.0.${{ env.BUILD }} # internal only, never published
+      - name: Publish release
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "Build ${BUILD} · ${CODENAME}" --notes-file "$RUNNER_TEMP/notes.md" \
+            dist/*.tar.gz dist/*.zip dist/checksums.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
