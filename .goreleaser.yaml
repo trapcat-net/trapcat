@@ -17,8 +17,26 @@ builds:
       - -X github.com/trapcat-net/trapcat/internal/version.Build={{ .Env.BUILD }}
       - -X github.com/trapcat-net/trapcat/internal/version.Codename={{ .Env.CODENAME }}
 
+  # The admin window, a separate program so servers do not need it.
+  - id: trapcat-gui
+    main: ./cmd/trapcat-gui
+    binary: trapcat-gui
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, windows, darwin]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w{{ if eq .Os "windows" }} -H windowsgui{{ end }}
+      - -X github.com/trapcat-net/trapcat/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/trapcat-net/trapcat/internal/version.Build={{ .Env.BUILD }}
+      - -X github.com/trapcat-net/trapcat/internal/version.Codename={{ .Env.CODENAME }}
+
 archives:
-  - formats: [tar.gz]
+  - id: trapcat
+    ids: [trapcat]
+    formats: [tar.gz]
     format_overrides:
       - goos: windows
         formats: [zip]
@@ -32,6 +50,16 @@ archives:
       - deploy/systemd/trapcat.service
       - deploy/systemd/trapcat-lists.service
       - deploy/systemd/trapcat-lists.timer
+  - id: trapcat-gui
+    ids: [trapcat-gui]
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "trapcat-gui_build-{{ .Env.BUILD }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - docs/gui.md
 
 checksum:
   name_template: checksums.txt

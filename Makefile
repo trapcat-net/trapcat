@@ -7,7 +7,7 @@ LDFLAGS := -s -w \
 .PHONY: build test fmt vet lint run clean
 
 build:
-	go build -ldflags "$(LDFLAGS)" -o bin/trapcat ./cmd/trapcat
+	go build -ldflags "$(LDFLAGS)" -o bin/ ./cmd/...
 
 test:
 	go test -race ./...
