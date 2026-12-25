@@ -23,7 +23,11 @@ jobs:
       - name: Test
         run: go test -race ./...
       - name: Build
-        run: go build ./cmd/trapcat
+        run: go build ./cmd/...
+      - name: Test the admin window
+        run: xvfb-run -a go test ./cmd/trapcat-gui
+        env:
+          TRAPCAT_GUI_TEST: "1"
 
   lint:
     runs-on: ubuntu-latest
