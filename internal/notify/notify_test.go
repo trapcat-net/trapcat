@@ -1,11 +1,9 @@
 package notify
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"log/slog"
-	"strings"
 	"testing"
 
 	"github.com/trapcat-net/trapcat/internal/config"
@@ -29,14 +27,10 @@ func TestNewWithoutTargets(t *testing.T) {
 	}
 }
 
-func TestNewWarnsForUnavailableDiscord(t *testing.T) {
-	var buf bytes.Buffer
-	n := New(config.Notify{DiscordWebhook: "https://example.invalid/hook"}, slog.New(slog.NewTextHandler(&buf, nil)))
-	if _, ok := n.(Nop); !ok {
-		t.Fatal("unavailable target should fall back to Nop")
-	}
-	if !strings.Contains(buf.String(), "not available") {
-		t.Fatalf("expected a warning, got %q", buf.String())
+func TestNewWithDiscord(t *testing.T) {
+	n := New(config.Notify{DiscordWebhook: "https://discord.com/api/webhooks/1/x"}, slog.New(slog.DiscardHandler))
+	if _, ok := n.(*Discord); !ok {
+		t.Fatalf("want *Discord, got %T", n)
 	}
 }
 

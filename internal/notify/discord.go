@@ -1,0 +1,274 @@
+package notify
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+	"unicode"
+
+	"github.com/trapcat-net/trapcat/internal/event"
+	"github.com/trapcat-net/trapcat/internal/score"
+)
+
+// Limits that keep Trapcat a polite webhook user. Discord allows about
+// 30 messages a minute per webhook, and an attack can produce far more
+// flags than that.
+const (
+	discordCooldown = 10 * time.Minute // one message per IP and service in this time
+	discordGap      = 2 * time.Second  // at least this long between messages
+	discordQueue    = 100              // messages waiting; more are dropped
+	discordTimeout  = 10 * time.Second
+	maxRetryAfter   = 30 * time.Second
+	maxCooldownKeys = 10_000
+)
+
+// Discord posts flags and blocks to a Discord channel through a webhook.
+// Notify never waits for Discord: messages are queued and sent by Run,
+// so a slow or unreachable Discord never slows down a decision.
+type Discord struct {
+	url    string // secret: never log it
+	client *http.Client
+	log    *slog.Logger
+
+	cooldown time.Duration
+	gap      time.Duration
+	now      func() time.Time
+
+	queue   chan []byte
+	dropped atomic.Int64
+
+	mu   sync.Mutex
+	last map[string]time.Time // last message per IP and service
+}
+
+// NewDiscord returns a notifier for the webhook at url. Call Run to send.
+func NewDiscord(url string, log *slog.Logger) *Discord {
+	return &Discord{
+		url:      url,
+		client:   &http.Client{Timeout: discordTimeout},
+		log:      log,
+		cooldown: discordCooldown,
+		gap:      discordGap,
+		now:      time.Now,
+		queue:    make(chan []byte, discordQueue),
+		last:     map[string]time.Time{},
+	}
+}
+
+// Notify queues a message about the decision. It returns at once.
+func (d *Discord) Notify(_ context.Context, ev event.Event, dec score.Decision) error {
+	if !d.due(ev) {
+		return nil
+	}
+	body, err := json.Marshal(discordMessage(ev, dec))
+	if err != nil {
+		return err
+	}
+	select {
+	case d.queue <- body:
+	default:
+		d.dropped.Add(1)
+	}
+	return nil
+}
+
+// due reports whether this IP and service may get a message now.
+func (d *Discord) due(ev event.Event) bool {
+	key := ev.IP.String() + "/" + ev.Service
+	now := d.now()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if t, ok := d.last[key]; ok && now.Sub(t) < d.cooldown {
+		return false
+	}
+	if len(d.last) >= maxCooldownKeys {
+		d.last = map[string]time.Time{} // a flood of new IPs: start over rather than grow
+	}
+	d.last[key] = now
+	return true
+}
+
+// Run sends queued messages until ctx is done.
+func (d *Discord) Run(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case body := <-d.queue:
+			d.send(ctx, body)
+			if n := d.dropped.Swap(0); n > 0 {
+				d.log.Warn("notify: Discord messages dropped because too many arrived at once", "dropped", n)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(d.gap):
+			}
+		}
+	}
+}
+
+// send posts one message, waiting and retrying once if Discord asks us
+// to slow down.
+func (d *Discord) send(ctx context.Context, body []byte) {
+	for attempt := 0; attempt < 2; attempt++ {
+		wait, err := d.post(ctx, body)
+		if err == nil {
+			return
+		}
+		if wait <= 0 || attempt == 1 {
+			d.log.Warn("notify: Discord message not sent", "err", err)
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+	}
+}
+
+// post sends the message. On a rate limit it returns how long to wait.
+func (d *Discord) post(ctx context.Context, body []byte) (time.Duration, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.url, bytes.NewReader(body))
+	if err != nil {
+		return 0, errors.New("bad webhook URL") // the URL holds the secret token: do not repeat it
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := d.client.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("cannot reach Discord: %w", stripURL(err))
+	}
+	defer func() { _ = resp.Body.Close() }()
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+
+	switch {
+	case resp.StatusCode >= 200 && resp.StatusCode < 300:
+		return 0, nil
+	case resp.StatusCode == http.StatusTooManyRequests:
+		var limit struct {
+			RetryAfter float64 `json:"retry_after"` // seconds
+		}
+		_ = json.Unmarshal(data, &limit)
+		wait := min(max(time.Duration(limit.RetryAfter*float64(time.Second)), time.Second), maxRetryAfter)
+		return wait, errors.New("rate limited by Discord")
+	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusUnauthorized:
+		return 0, fmt.Errorf("webhook refused by Discord (%s); it may have been deleted", resp.Status)
+	default:
+		return 0, fmt.Errorf("unexpected answer from Discord: %s", resp.Status)
+	}
+}
+
+// stripURL removes the request URL from an HTTP client error, because
+// a webhook URL contains its secret token.
+func stripURL(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		if ue.Timeout() {
+			return errors.New("timed out")
+		}
+		return ue.Err
+	}
+	return err
+}
+
+// Discord message colors.
+const (
+	colorBlock = 0xB00000
+	colorFlag  = 0xD4A017
+)
+
+type discordPayload struct {
+	Username        string           `json:"username"`
+	AllowedMentions map[string][]any `json:"allowed_mentions"`
+	Embeds          []discordEmbed   `json:"embeds"`
+}
+
+type discordEmbed struct {
+	Title       string         `json:"title"`
+	Description string         `json:"description"`
+	Color       int            `json:"color"`
+	Fields      []discordField `json:"fields"`
+	Timestamp   string         `json:"timestamp"`
+}
+
+type discordField struct {
+	Name   string `json:"name"`
+	Value  string `json:"value"`
+	Inline bool   `json:"inline"`
+}
+
+// discordMessage builds the message. Names and reasons can come from
+// users, so they are escaped, and mentions are switched off entirely: a
+// user named "@everyone" must not ping the whole server. Client IDs are
+// never sent.
+func discordMessage(ev event.Event, dec score.Decision) discordPayload {
+	title, color := "Flagged", colorFlag
+	if dec.Action == score.Block {
+		title, color = "Blocked", colorBlock
+	}
+	name := ev.Identifier(event.IDName)
+	if name == "" {
+		name = "unknown"
+	}
+	reasons := make([]string, 0, len(dec.Signals))
+	for _, s := range dec.Signals {
+		reasons = append(reasons, fmt.Sprintf("%+d %s", s.Weight, escape(truncate(s.Reason, 200))))
+	}
+	why := "• " + strings.Join(reasons, "\n• ")
+	if len(reasons) == 0 {
+		why = "no signals"
+	}
+	return discordPayload{
+		Username:        "Trapcat",
+		AllowedMentions: map[string][]any{"parse": {}},
+		Embeds: []discordEmbed{{
+			Title:       truncate(title+": "+escape(truncate(name, 100)), 256),
+			Description: fmt.Sprintf("Score %d of 100 on %s", dec.Score, escape(truncate(ev.Service, 100))),
+			Color:       color,
+			Fields: []discordField{
+				{Name: "IP address", Value: ev.IP.String(), Inline: true},
+				{Name: "Service", Value: escape(truncate(ev.Service, 100)), Inline: true},
+				{Name: "Why", Value: truncate(why, 1024)},
+			},
+			Timestamp: ev.Time.UTC().Format(time.RFC3339),
+		}},
+	}
+}
+
+// escape stops Discord from reading user text as formatting, links or
+// mentions, and removes characters that would break the layout.
+func escape(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case unicode.IsControl(r):
+			b.WriteRune(' ')
+		case strings.ContainsRune("\\*_~`|>#[]()<@:-", r):
+			b.WriteRune('\\')
+			b.WriteRune(r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// truncate shortens s to at most n runes.
+func truncate(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n-1]) + "…"
+}
