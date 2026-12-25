@@ -1,6 +1,24 @@
 # Changelog
 
-Each release is a numbered build. Codenames span many builds: **Paw**, then **Tom**.
+Each release is a numbered build, from Build 1 on. Codenames span many builds: **Paw**, then **Tom**.
+
+## Build 6 · Paw
+
+### Features
+
+- `trapcat-gui`, a simple admin window for Windows, Linux and macOS: see who tried to get in and why, ban and unban
+- Trapcat remembers flagged and blocked users for 30 days (`storage.keep_attempts_days`, 0 turns it off). Users who are allowed are never recorded
+- API: `GET /v1/attempts`, `GET /v1/bans`, `DELETE /v1/bans/{ip}`, and `POST /v1/bans` with `attempt_id` to ban a user who tried to get in
+
+### Changes
+
+- Releases are named by build number only: tags are `build-6` instead of `v0.1.5`, and files are named `trapcat_build-6_…`
+- `trapcat version` prints `trapcat Build 6 · Paw`
+
+### Notes
+
+- The database is upgraded on first start. Build 5 and older cannot open it afterwards
+- The programs are not signed yet, so Windows and macOS may show a warning
 
 ## Build 5 · Paw
 
