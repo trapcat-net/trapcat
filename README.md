@@ -101,6 +101,18 @@ A client ID blocks on its own. A name alone never does, because honest people sh
 
 Download it from the [latest release](https://github.com/trapcat-net/trapcat/releases/latest) and see [docs/gui.md](docs/gui.md) for how to connect.
 
+## Honeypot (decoy port)
+
+Open a fake port that none of your real services use. Anyone who connects is scanning your server, so Trapcat bans them and holds their connection open to waste their time. Because they are now banned, your real services refuse them too.
+
+```yaml
+honeypot:
+  listen: "0.0.0.0:2222"   # a port nothing real uses
+  ban: true
+```
+
+It is the trap in Trapcat — and it is purely defensive: Trapcat never sends anything to the attacker or runs code on their machine, it only records, bans, and stalls. See [docs/honeypot.md](docs/honeypot.md).
+
 ## VPN, datacenter and Tor detection
 
 Trapcat downloads public lists of VPN, datacenter and Tor exit ranges and checks every connection against them. Run `trapcat lists update` once after installing; the included systemd timer (`trapcat-lists.timer`) then refreshes them daily, and a running agent picks up new lists within a minute.
@@ -152,6 +164,7 @@ internal/client/    client for the API
 internal/config/    config loading and validation
 internal/event/     a connection attempt
 internal/signals/   evidence collectors (ban list, IP lists)
+internal/honeypot/   decoy port (bans and tarpits scanners)
 internal/identity/  name comparison and client ID hashing
 internal/iplist/    fast IP range lists, downloading and loading
 internal/score/     risk score and decisions
@@ -176,6 +189,7 @@ assets/             logo and wordmark
 - [x] Local HTTP API, so any service can ask for a decision
 - [x] Match names and client IDs with banned users
 - [x] Admin window: who tried to get in, ban and unban
+- [x] Honeypot: a decoy port that bans and tarpits scanners
 - [ ] nftables blocking
 - [ ] TCP/IP fingerprinting
 - [ ] Integration SDK for multiplayer game platforms

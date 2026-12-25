@@ -57,6 +57,16 @@ is required, even on loopback, because any local process could otherwise
 query it. If blocking in the firewall fails, the caller still gets the
 `block` decision and can refuse the connection itself. See [api.md](api.md).
 
+## Honeypot
+
+`internal/honeypot` opens a decoy port (`honeypot.listen`). No real user talks
+to it, so every connection is treated as an attacker: it is recorded as a
+`honeypot` attempt, the address is banned (loopback excepted), and the
+connection is held open and idle (a tarpit) to waste the scanner's time. The ban
+then flows to the real services through the normal ban list. The honeypot never
+sends anything to or runs anything on the attacker's machine. Held connections
+are capped so a flood cannot exhaust the server.
+
 ## Attempts
 
 `Agent.Handle` records every flagged or blocked user, so admins can see who
@@ -126,6 +136,7 @@ internal/client/    client for the API, used by the admin window
 internal/config/    configuration loading and validation
 internal/enforce/   enforcers (log-only; nftables planned)
 internal/event/     the Event type
+internal/honeypot/  decoy port that bans and tarpits scanners
 internal/identity/  name comparison and client ID hashing
 internal/iplist/    IP range sets, list files and downloads
 internal/notify/    notifiers
