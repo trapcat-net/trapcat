@@ -129,6 +129,6 @@ Planned packages: `internal/capture` (packet capture), `internal/fingerprint`.
 
 ## Releases
 
-Each public release is a numbered **build** (Build 1, Build 2, …) with a
-semantic version tag underneath (`v0.1.0`, `v0.1.1`, …). A codename spans
-many builds: **Paw** first, then **Tom**.
+Each public release is a numbered **build**: Build 1, Build 2, and so on, with
+the git tag `build-1`, `build-2`, … Pushing such a tag publishes the release.
+A codename spans many builds: **Paw** first, then **Tom**.

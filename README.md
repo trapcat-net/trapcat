@@ -12,7 +12,7 @@
 
 <p align="center">
   <img alt="status" src="https://img.shields.io/badge/status-early%20development-orange">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.1%20%22Paw%22-2f6b45">
+  <img alt="latest build" src="https://img.shields.io/github/v/release/trapcat-net/trapcat?display_name=release&label=latest&color=2f6b45">
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
 </p>
 

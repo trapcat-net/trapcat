@@ -2,7 +2,7 @@
 
 Each release is a numbered build. Codenames span many builds: **Paw**, then **Tom**.
 
-## Build 5 · v0.1.4 · Paw
+## Build 5 · Paw
 
 ### Features
 
@@ -24,7 +24,7 @@ Each release is a numbered build. Codenames span many builds: **Paw**, then **To
 - `detection.similar_names: false` turns off similar names; the same name still counts
 - The database is upgraded on first start. Build 4 and older cannot open it afterwards, so back up `storage.path` first if you may want to go back
 
-## Build 4 · v0.1.3 · Paw
+## Build 4 · Paw
 
 ### Features
 
@@ -39,7 +39,7 @@ Each release is a numbered build. Codenames span many builds: **Paw**, then **To
 - Names and client IDs can be sent already, but do not change the score yet
 - `trapcat run` warns when the API is off, because it then has no connections to judge
 
-## Build 3 · v0.1.2 · Paw
+## Build 3 · Paw
 
 ### Features
 
@@ -55,7 +55,7 @@ Each release is a numbered build. Codenames span many builds: **Paw**, then **To
 - A list match alone never flags or blocks. A banned IP that comes back on a VPN is blocked (60 + 25 = 85).
 - `trapcat explain` shows list matches with their weight
 
-## Build 2 · v0.1.1 · Paw
+## Build 2 · Paw
 
 ### Features
 
@@ -71,7 +71,7 @@ Each release is a numbered build. Codenames span many builds: **Paw**, then **To
 - Requires Go 1.26 to build from source
 - Database schema migrations run automatically on start; a database from a newer build is refused instead of damaged
 
-## Build 1 · v0.1.0 · Paw
+## Build 1 · Paw
 
 ### Features
 
