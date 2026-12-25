@@ -8,14 +8,13 @@ package version
 // Build counts public releases: Build 1, Build 2, … Each codename
 // (Paw, then Tom) spans many builds.
 var (
-	Version  = "v0.1.0-dev"
 	Codename = "Paw"
 	Build    = "dev"
 	Commit   = "none"
 )
 
 // String returns a short human-readable version line, for example
-// "trapcat v0.1.0 · Paw · Build 1 · commit d28d116".
+// "trapcat Build 6 · Paw · commit d28d116".
 func String() string {
-	return "trapcat " + Version + " · " + Codename + " · Build " + Build + " · commit " + Commit
+	return "trapcat Build " + Build + " · " + Codename + " · commit " + Commit
 }

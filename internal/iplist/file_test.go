@@ -88,10 +88,10 @@ func TestFetchSendsUserAgent(t *testing.T) {
 	}))
 	defer srv.Close()
 	path := filepath.Join(t.TempDir(), "ua.txt")
-	if _, err := Fetch(context.Background(), srv.Client(), "trapcat/v0.1.2", []string{srv.URL}, path); err != nil {
+	if _, err := Fetch(context.Background(), srv.Client(), "trapcat/build-3", []string{srv.URL}, path); err != nil {
 		t.Fatal(err)
 	}
-	if got != "trapcat/v0.1.2" {
+	if got != "trapcat/build-3" {
 		t.Fatalf("User-Agent = %q", got)
 	}
 }

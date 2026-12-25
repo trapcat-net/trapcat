@@ -157,7 +157,7 @@ func cmdRun(ctx context.Context, e env, args []string) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	e.log.Info("trapcat starting", "version", version.Version, "codename", version.Codename, "build", version.Build)
+	e.log.Info("trapcat starting", "build", version.Build, "codename", version.Codename)
 	a, err := agent.New(ctx, cfg, e.log)
 	if err != nil {
 		return err

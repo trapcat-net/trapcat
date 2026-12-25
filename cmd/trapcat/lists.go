@@ -90,7 +90,7 @@ func cmdListsUpdate(ctx context.Context, e env, args []string) error {
 	}
 
 	client := httpClient()
-	ua := "trapcat/" + version.Version
+	ua := "trapcat/build-" + version.Build
 	failed := 0
 	for _, l := range d.Lists {
 		st, err := iplist.Fetch(ctx, client, ua, l.URLs, l.Path(d.ListsDir))
