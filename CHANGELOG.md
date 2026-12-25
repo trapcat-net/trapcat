@@ -2,6 +2,20 @@
 
 Each release is a numbered build, from Build 1 on. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 8 · Paw
+
+### Features
+
+- Discord notifications: set `actions.notify.discord_webhook` and Trapcat posts every flag and block to your channel, with the name, IP, score and reasons
+- New minimalist app icon for `trapcat-gui`: the cat head and keyhole from the repository cover, on a transparent background
+
+### Notes
+
+- At most one Discord message per user and service every 10 minutes, and messages are sent in the background, so an attack cannot flood your channel or slow Trapcat down
+- Mentions are switched off and user names are escaped, so a user called `@everyone` cannot ping your server
+- Client IDs are never sent, and the webhook URL never appears in logs or errors
+- A webhook URL that is not a Discord webhook is refused when Trapcat starts
+
 ## Build 7 · Paw
 
 ### Features
