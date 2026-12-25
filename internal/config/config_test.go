@@ -39,15 +39,17 @@ func TestDefaultsApply(t *testing.T) {
 
 func TestValidateErrors(t *testing.T) {
 	cases := map[string]string{
-		"no services":       "protect: []\n",
-		"bad port":          "protect:\n  - {name: a, port: 70000, protocol: udp}\n",
-		"bad protocol":      "protect:\n  - {name: a, port: 40000, protocol: icmp}\n",
-		"duplicate":         "protect:\n  - {name: a, port: 40000, protocol: udp}\n  - {name: b, port: 40000, protocol: udp}\n",
-		"bad thresholds":    "protect:\n  - {name: a, port: 40000, protocol: udp}\nscoring: {flag_above: 90, block_above: 80}\n",
-		"bad honeypot addr": "protect:\n  - {name: a, port: 40000, protocol: udp}\nhoneypot: {listen: nope}\n",
-		"bad honeypot days": "protect:\n  - {name: a, port: 40000, protocol: udp}\nhoneypot: {listen: '0.0.0.0:2222', ban_days: 9999}\n",
-		"bad retention":     "protect:\n  - {name: a, port: 40000, protocol: udp}\nstorage: {keep_attempts_days: -1}\n",
-		"bad firewall":      "protect:\n  - {name: a, port: 40000, protocol: udp}\nactions: {firewall: iptables}\n",
+		"no services":        "protect: []\n",
+		"bad port":           "protect:\n  - {name: a, port: 70000, protocol: udp}\n",
+		"bad protocol":       "protect:\n  - {name: a, port: 40000, protocol: icmp}\n",
+		"duplicate":          "protect:\n  - {name: a, port: 40000, protocol: udp}\n  - {name: b, port: 40000, protocol: udp}\n",
+		"bad thresholds":     "protect:\n  - {name: a, port: 40000, protocol: udp}\nscoring: {flag_above: 90, block_above: 80}\n",
+		"bad honeypot addr":  "protect:\n  - {name: a, port: 40000, protocol: udp}\nhoneypot: {listen: nope}\n",
+		"bad honeypot days":  "protect:\n  - {name: a, port: 40000, protocol: udp}\nhoneypot: {listen: '0.0.0.0:2222', ban_days: 9999}\n",
+		"discord not https":  "protect:\n  - {name: a, port: 40000, protocol: udp}\nactions: {notify: {discord_webhook: 'http://discord.com/api/webhooks/1/secret'}}\n",
+		"discord other host": "protect:\n  - {name: a, port: 40000, protocol: udp}\nactions: {notify: {discord_webhook: 'https://evil.example/api/webhooks/1/secret'}}\n",
+		"bad retention":      "protect:\n  - {name: a, port: 40000, protocol: udp}\nstorage: {keep_attempts_days: -1}\n",
+		"bad firewall":       "protect:\n  - {name: a, port: 40000, protocol: udp}\nactions: {firewall: iptables}\n",
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -141,5 +143,17 @@ func TestAPIValidation(t *testing.T) {
 				t.Fatal("the error must not contain the token")
 			}
 		})
+	}
+}
+
+func TestDiscordWebhook(t *testing.T) {
+	ok := "protect:\n  - {name: a, port: 40000, protocol: udp}\nactions: {notify: {discord_webhook: 'https://discord.com/api/webhooks/123/abc'}}\n"
+	if _, err := Load(writeFile(t, ok)); err != nil {
+		t.Fatalf("valid webhook refused: %v", err)
+	}
+	bad := "protect:\n  - {name: a, port: 40000, protocol: udp}\nactions: {notify: {discord_webhook: 'https://evil.example/api/webhooks/1/topsecret'}}\n"
+	_, err := Load(writeFile(t, bad))
+	if err == nil || strings.Contains(err.Error(), "topsecret") {
+		t.Fatalf("want an error without the token, got %v", err)
 	}
 }

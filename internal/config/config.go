@@ -89,6 +89,23 @@ type Notify struct {
 	DiscordWebhook string `yaml:"discord_webhook"`
 }
 
+// discordHosts are the hosts Discord serves webhooks from.
+var discordHosts = map[string]bool{
+	"discord.com": true, "discordapp.com": true, "ptb.discord.com": true, "canary.discord.com": true,
+}
+
+func (n Notify) validate() []error {
+	if n.DiscordWebhook == "" {
+		return nil
+	}
+	// Never include the URL in the error: it holds the webhook's secret token.
+	u, err := url.Parse(n.DiscordWebhook)
+	if err != nil || u.Scheme != "https" || !discordHosts[u.Host] || !strings.HasPrefix(u.Path, "/api/webhooks/") {
+		return []error{errors.New("actions.notify.discord_webhook must be a Discord webhook URL (https://discord.com/api/webhooks/...)")}
+	}
+	return nil
+}
+
 // Storage is where trapcat keeps its local database.
 type Storage struct {
 	Path             string `yaml:"path"`
@@ -223,6 +240,7 @@ func (c Config) Validate() error {
 	if d := c.Storage.KeepAttemptsDays; d < 0 || d > 3650 {
 		errs = append(errs, fmt.Errorf("storage.keep_attempts_days: %d is out of range 0-3650", d))
 	}
+	errs = append(errs, c.Actions.Notify.validate()...)
 	errs = append(errs, c.API.validate()...)
 	errs = append(errs, c.Honeypot.validate()...)
 	return errors.Join(errs...)
