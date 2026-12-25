@@ -1,0 +1,93 @@
+package main
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/trapcat-net/trapcat/internal/wire"
+)
+
+const timeFormat = "2006-01-02 15:04"
+
+// durations are the choices in the ban dialog.
+var (
+	durationNames = []string{"Forever", "1 day", "7 days", "30 days"}
+	durationDays  = map[string]int64{"Forever": 0, "1 day": 1, "7 days": 7, "30 days": 30}
+)
+
+func durationSeconds(name string) int64 { return durationDays[name] * 24 * 60 * 60 }
+
+var attemptColumns = []column{
+	{"Last Try", 125}, {"Name", 150}, {"IP Address", 150}, {"Result", 80}, {"Score", 55}, {"Tries", 50}, {"Service", 110},
+}
+
+func attemptRow(a wire.Attempt) []string {
+	return []string{
+		a.Last.Local().Format(timeFormat), orDash(a.Name), a.IP, result(a.Action),
+		strconv.Itoa(a.Score), strconv.Itoa(a.Tries), a.Service,
+	}
+}
+
+func result(action string) string {
+	switch action {
+	case "block":
+		return "Blocked"
+	case "flag":
+		return "Let in"
+	default:
+		return action
+	}
+}
+
+func attemptDetails(a wire.Attempt) string {
+	first := fmt.Sprintf("%s: %d of 100 points. First seen %s.", result(a.Action), a.Score, a.First.Local().Format(timeFormat))
+	return first + "\n• " + strings.Join(a.Reasons, "\n• ")
+}
+
+var banColumns = []column{
+	{"IP Address", 150}, {"Names", 180}, {"Client IDs", 70}, {"Banned", 125}, {"Expires", 125}, {"Reason", 170},
+}
+
+func banRow(b wire.Ban) []string {
+	return []string{
+		b.IP, orDash(strings.Join(b.Names, ", ")), strconv.Itoa(b.ClientIDs),
+		b.Created.Local().Format(timeFormat), expiry(b.Expires), b.Reason,
+	}
+}
+
+func banDetails(b wire.Ban) string {
+	s := "Banned " + b.Created.Local().Format(timeFormat) + ". Expires: " + expiry(b.Expires) + "."
+	if len(b.Names) > 0 {
+		s += "\n• Names: " + strings.Join(b.Names, ", ")
+	}
+	if b.ClientIDs == 0 {
+		s += "\n• No client ID is known, so on a new IP only the name can be recognized."
+	}
+	if b.Reason != "" {
+		s += "\n• Reason: " + b.Reason
+	}
+	return s
+}
+
+func expiry(t *time.Time) string {
+	if t == nil {
+		return "Never"
+	}
+	return t.Local().Format(timeFormat)
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+func count(n int, one string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + one + "s"
+}
