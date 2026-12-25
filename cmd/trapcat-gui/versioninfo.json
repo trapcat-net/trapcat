@@ -1,0 +1,9 @@
+{
+  "FixedFileInfo": {"FileVersion": {"Major": 0, "Minor": 0, "Patch": 0, "Build": 0}},
+  "StringFileInfo": {
+    "CompanyName": "trapcat-net",
+    "FileDescription": "Trapcat admin window",
+    "ProductName": "Trapcat"
+  },
+  "IconPath": "trapcat.ico"
+}

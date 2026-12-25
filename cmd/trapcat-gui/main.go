@@ -15,6 +15,9 @@ import (
 	"github.com/trapcat-net/trapcat/internal/version"
 )
 
+//go:generate goversioninfo -64 -o resource_windows_amd64.syso versioninfo.json
+//go:generate goversioninfo -64 -arm -o resource_windows_arm64.syso versioninfo.json
+
 //go:embed logo.png
 var logo []byte
 
