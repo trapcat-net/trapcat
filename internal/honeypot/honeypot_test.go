@@ -36,6 +36,15 @@ func (r *recorder) AddBan(_ context.Context, b store.Ban) error {
 	return nil
 }
 
+func (r *recorder) Ban(context.Context, netip.Addr) (store.Ban, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.bans) == 0 {
+		return store.Ban{}, store.ErrNotFound
+	}
+	return r.bans[len(r.bans)-1], nil
+}
+
 func (r *recorder) counts() (int, int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -73,6 +82,21 @@ func TestTimedBan(t *testing.T) {
 	s.trap(context.Background(), attacker)
 	if d := time.Until(r.bans[0].Expires); d < 59*time.Minute || d > time.Hour+time.Minute {
 		t.Fatalf("expires in %v", d)
+	}
+}
+
+func TestTrapNeverShortensABan(t *testing.T) {
+	r := &recorder{bans: []store.Ban{{IP: attacker, Reason: "cheating"}}}
+	s := newServer(r)
+	s.BanFor = time.Hour
+	s.trap(context.Background(), attacker)
+	if a, b := r.counts(); a != 1 || b != 1 {
+		t.Fatalf("a ban without an end must stay: %d attempts, bans %+v", a, r.bans)
+	}
+	r.bans[0].Expires = time.Now().Add(time.Minute)
+	s.trap(context.Background(), attacker)
+	if _, b := r.counts(); b != 2 {
+		t.Fatal("a ban that ends sooner should be replaced")
 	}
 }
 

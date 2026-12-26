@@ -37,6 +37,7 @@ const (
 type Store interface {
 	RecordAttempt(ctx context.Context, a store.Attempt) error
 	AddBan(ctx context.Context, b store.Ban) error
+	Ban(ctx context.Context, ip netip.Addr) (store.Ban, error)
 }
 
 // Server is the decoy listener.
@@ -140,6 +141,11 @@ func (s *Server) trap(ctx context.Context, ip netip.Addr) {
 	ban := store.Ban{IP: ip, Reason: reason, Created: now}
 	if s.BanFor > 0 {
 		ban.Expires = now.Add(s.BanFor)
+	}
+	// Adding a ban replaces the one that is there. Never do that with a
+	// shorter ban: a banned user could connect here to be free sooner.
+	if old, err := s.Store.Ban(ctx, ip); err == nil && !ban.Outlasts(old) {
+		return
 	}
 	if err := s.Store.AddBan(ctx, ban); err != nil && ctx.Err() == nil {
 		s.Log.WarnContext(ctx, "honeypot: could not ban", "ip", ip, "err", err)
