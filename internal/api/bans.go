@@ -24,6 +24,7 @@ type Store interface {
 	AddBan(ctx context.Context, b store.Ban) error
 	RemoveBan(ctx context.Context, ip netip.Addr) error
 	Bans(ctx context.Context) ([]store.Ban, error)
+	Revision(ctx context.Context) (int64, error)
 	Attempt(ctx context.Context, id int64) (store.Attempt, error)
 	Attempts(ctx context.Context, limit int) ([]store.Attempt, error)
 }
@@ -70,7 +71,7 @@ func (s *Server) ban(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Log.InfoContext(r.Context(), "banned through the API", "ip", b.IP, "reason", b.Reason, "ignored", ignored)
 
-	resp := wire.BanResult{IP: b.IP.String(), Ignored: ignored}
+	resp := wire.BanResult{IP: b.IP.String(), Range: b.Range(), Ignored: ignored}
 	if !b.Expires.IsZero() {
 		expires := b.Expires.UTC().Truncate(time.Second)
 		resp.Expires = &expires

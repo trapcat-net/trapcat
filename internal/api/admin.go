@@ -1,9 +1,13 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/trapcat-net/trapcat/internal/store"
 	"github.com/trapcat-net/trapcat/internal/wire"
@@ -41,7 +45,8 @@ func (s *Server) attempts(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, resp)
 }
 
-// bans lists the active bans.
+// bans lists the active bans. Services keep a copy for when the agent is
+// down, so a caller that has the current list only gets a 304.
 func (s *Server) bans(w http.ResponseWriter, r *http.Request) {
 	found, err := s.Store.Bans(r.Context())
 	if err != nil {
@@ -51,7 +56,7 @@ func (s *Server) bans(w http.ResponseWriter, r *http.Request) {
 	resp := wire.Bans{Bans: make([]wire.Ban, 0, len(found))}
 	for _, b := range found {
 		ban := wire.Ban{
-			IP: b.IP.String(), Reason: b.Reason, Names: append([]string{}, b.Names...),
+			IP: b.IP.String(), Range: b.Range(), Reason: b.Reason, Names: append([]string{}, b.Names...),
 			ClientIDs: len(b.ClientIDs), Created: b.Created,
 		}
 		if !b.Expires.IsZero() {
@@ -59,7 +64,19 @@ func (s *Server) bans(w http.ResponseWriter, r *http.Request) {
 		}
 		resp.Bans = append(resp.Bans, ban)
 	}
-	s.writeJSON(w, http.StatusOK, resp)
+	body, err := json.Marshal(resp)
+	if err != nil {
+		s.storeError(w, r, err)
+		return
+	}
+	sum := sha256.Sum256(body)
+	etag := `"` + hex.EncodeToString(sum[:16]) + `"`
+	w.Header().Set("ETag", etag)
+	if strings.Contains(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, json.RawMessage(body))
 }
 
 // unban lifts the ban on an IP.

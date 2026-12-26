@@ -81,3 +81,29 @@ func TestBanErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestBansOnlySentWhenChanged(t *testing.T) {
+	s := newServer()
+	get := func(etag string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/v1/bans", nil)
+		req.Header.Set("Authorization", "Bearer "+testToken)
+		req.Header.Set("If-None-Match", etag)
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+	ctx := context.Background()
+	_ = s.Store.AddBan(ctx, store.Ban{IP: netip.MustParseAddr("2001:db8:1:2::1")})
+	first := get("")
+	if first.Code != http.StatusOK || !strings.Contains(first.Body.String(), `"range":"2001:db8:1:2::/64"`) {
+		t.Fatalf("got %d %s", first.Code, first.Body)
+	}
+	etag := first.Header().Get("ETag")
+	if rec := get(etag); rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
+		t.Fatalf("unchanged: got %d %s", rec.Code, rec.Body)
+	}
+	_ = s.Store.AddBan(ctx, store.Ban{IP: netip.MustParseAddr("203.0.113.7")})
+	if rec := get(etag); rec.Code != http.StatusOK || rec.Header().Get("ETag") == etag {
+		t.Fatalf("changed: got %d", rec.Code)
+	}
+}

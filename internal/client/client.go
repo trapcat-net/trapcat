@@ -69,6 +69,11 @@ func (c *Client) Exposed() bool {
 	return err != nil || !ip.IsLoopback()
 }
 
+// Health returns an error unless the agent is up and working.
+func (c *Client) Health(ctx context.Context) error {
+	return c.do(ctx, http.MethodGet, "/v1/health", nil, nil)
+}
+
 // Attempts returns up to limit flagged or blocked users, newest first.
 func (c *Client) Attempts(ctx context.Context, limit int) ([]wire.Attempt, error) {
 	var out wire.Attempts

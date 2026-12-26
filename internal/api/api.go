@@ -84,9 +84,14 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	return nil
 }
 
-// health tells monitoring that the agent is up. It needs no token and
-// reveals nothing else.
-func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
+// health tells monitoring that the agent is up and can read its database.
+// It needs no token and reveals nothing else.
+func (s *Server) health(w http.ResponseWriter, r *http.Request) {
+	if _, err := s.Store.Revision(r.Context()); err != nil {
+		s.Log.ErrorContext(r.Context(), "api: health check failed", "err", err)
+		s.writeError(w, http.StatusServiceUnavailable, "database error, see the trapcat log")
+		return
+	}
 	s.writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 

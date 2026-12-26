@@ -275,7 +275,7 @@ func (v *view) showBan() {
 
 func (v *view) doUnban() {
 	b, ok := v.selectedBan()
-	if !ok || !ask("Unban "+b.IP+"?", "Trapcat also forgets the names and client IDs of this ban.") {
+	if !ok || !ask("Unban "+banRange(b)+"?", "Trapcat also forgets the names and client IDs of this ban.") {
 		return
 	}
 	v.background(func() error { return v.c.Unban(v.ctx, b.IP) },

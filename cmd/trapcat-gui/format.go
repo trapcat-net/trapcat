@@ -52,9 +52,17 @@ var banColumns = []column{
 
 func banRow(b wire.Ban) []string {
 	return []string{
-		b.IP, orDash(strings.Join(b.Names, ", ")), strconv.Itoa(b.ClientIDs),
+		banRange(b), orDash(strings.Join(b.Names, ", ")), strconv.Itoa(b.ClientIDs),
 		b.Created.Local().Format(timeFormat), expiry(b.Expires), b.Reason,
 	}
+}
+
+// banRange is what the ban covers. Agents before Build 9 do not say.
+func banRange(b wire.Ban) string {
+	if b.Range == "" {
+		return b.IP
+	}
+	return b.Range
 }
 
 func banDetails(b wire.Ban) string {

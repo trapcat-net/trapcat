@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -9,18 +10,34 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trapcat-net/trapcat/internal/store"
 )
 
 const testToken = "0123456789abcdef0123456789abcdef"
 
 func newServer() *Server {
-	return &Server{Token: testToken, Log: slog.New(slog.DiscardHandler)}
+	return &Server{Store: store.NewMemory(), Token: testToken, Log: slog.New(slog.DiscardHandler)}
 }
 
 func TestHealthNeedsNoToken(t *testing.T) {
 	rec := httptest.NewRecorder()
 	newServer().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/health", nil))
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"status":"ok"}` {
+		t.Fatalf("got %d %q", rec.Code, rec.Body)
+	}
+}
+
+type brokenStore struct{ *store.Memory }
+
+func (brokenStore) Revision(context.Context) (int64, error) { return 0, errors.New("secret detail") }
+
+func TestHealthFailsWithoutDatabase(t *testing.T) {
+	s := newServer()
+	s.Store = brokenStore{}
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/health", nil))
+	if rec.Code != http.StatusServiceUnavailable || strings.Contains(rec.Body.String(), "secret") {
 		t.Fatalf("got %d %q", rec.Code, rec.Body)
 	}
 }

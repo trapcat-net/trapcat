@@ -25,6 +25,7 @@ type Attempts struct {
 // Ban is an active ban.
 type Ban struct {
 	IP        string     `json:"ip"`
+	Range     string     `json:"range"` // what is banned: the IP, or a /64 network for IPv6
 	Reason    string     `json:"reason"`
 	Names     []string   `json:"names"`
 	ClientIDs int        `json:"client_ids"` // how many are known
@@ -49,6 +50,7 @@ type BanRequest struct {
 // BanResult is the answer to POST /v1/bans.
 type BanResult struct {
 	IP      string     `json:"ip"`
+	Range   string     `json:"range"`   // what is banned: the IP, or a /64 network for IPv6
 	Expires *time.Time `json:"expires"` // null means never
 	Ignored []string   `json:"ignored"` // identifiers that could not be used, and why
 }
