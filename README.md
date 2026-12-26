@@ -54,6 +54,7 @@ The example config stores its data in `/var/lib/trapcat/`. For local testing, po
 | `trapcat explain IP [--service NAME] [--name NAME] [--client-id ID]` | Show the risk score and the reason behind it, without blocking |
 | `trapcat lists` | Show the VPN, datacenter and Tor lists and when they were updated |
 | `trapcat lists update` | Download the latest lists |
+| `trapcat watch` | Alert on Discord when the agent stops answering |
 | `trapcat version` | Print the version and build |
 
 Every command takes `--config FILE` (default `/etc/trapcat/config.yaml`). Bans are stored in a local SQLite database at `storage.path`, so they survive restarts, and the running agent sees new bans immediately.
@@ -72,7 +73,9 @@ Signals:
   +60  banned_ip  IP 203.0.113.7 is on the ban list (ban evasion)
 ```
 
-A ban-list match alone flags but never blocks: IPs are shared, so blocking needs more than one signal.
+By default a ban-list match alone flags but does not block: IPs are shared, so blocking needs more than one signal. If you would rather block, set `detection.banned_ip_blocks: true`.
+
+A ban on an IPv6 address covers its whole `/64` network. One home connection gets all of those addresses, so switching to another one does not help.
 
 ## Same person, new IP
 
@@ -113,9 +116,11 @@ actions:
 
 Each message shows the name, IP, score and every reason. Trapcat sends at most one message per user every 10 minutes, never pings anyone (a user called `@everyone` stays harmless), and never sends client IDs. Keep the webhook URL secret: anyone who has it can post to your channel.
 
+`trapcat watch` uses the same webhook to tell you when Trapcat itself stops answering, because your services may let everyone in while it is down. Run it next to the agent with the included `trapcat-watch.service`.
+
 ## Honeypot (decoy port)
 
-Open a fake port that none of your real services use. Anyone who connects is scanning your server, so Trapcat bans them and holds their connection open to waste their time. Because they are now banned, your real services refuse them too.
+Open a fake port that none of your real services use. Anyone who connects is scanning your server, so Trapcat bans them and holds their connection open to waste their time. If they then try one of your real services, the ban counts against them there too.
 
 ```yaml
 honeypot:
@@ -185,8 +190,9 @@ internal/enforce/   blocking (log-only, nftables planned)
 internal/notify/    admin notifications
 internal/wire/      JSON types of the API
 internal/version/   version and build information
+internal/watch/     alerts when the agent stops answering
 configs/            example configuration
-deploy/systemd/     systemd service and list-update timer
+deploy/systemd/     systemd services and list-update timer
 docs/               architecture and design notes
 assets/             logo and wordmark
 ```
@@ -203,6 +209,7 @@ assets/             logo and wordmark
 - [x] Admin window: who tried to get in, ban and unban
 - [x] Honeypot: a decoy port that bans and tarpits scanners
 - [x] Discord notifications
+- [x] IPv6 network bans, and an alert when Trapcat is down
 - [ ] nftables blocking
 - [ ] TCP/IP fingerprinting
 - [ ] Integration SDK for multiplayer game platforms

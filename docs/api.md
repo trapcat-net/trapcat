@@ -86,9 +86,22 @@ Errors look like `{"error": "what went wrong"}`.
 | 413 | The request is larger than 16 KiB |
 | 500 | Trapcat could not judge the connection or save the ban; see its log |
 
-**If Trapcat does not answer, let the user in.** Use a short timeout, such as
-one second, and call the API without blocking your service's main loop, so a
-stopped agent never locks everyone out.
+### When Trapcat does not answer
+
+Use a short timeout, such as one second, and call the API without blocking your
+service's main loop. Then decide what a missing answer means. Treat a timeout, a
+refused connection and status 500 the same way:
+
+1. **Check your own copy of the ban list** and refuse the user if their IP is in
+   it. This keeps known IPs out during an outage. Fetch
+   [`GET /v1/bans`](#get-v1bans) once a minute to keep the copy fresh.
+2. **Otherwise let the user in.** This is the right default: a stopped agent
+   should not lock everyone out. If you are under attack, or a wrong guess is
+   expensive, refuse them instead, but make it a setting that you can switch off
+   quickly.
+
+The copy only knows IPs. Names, client IDs and VPN lists are not checked while
+Trapcat is down, so also run [`trapcat watch`](#get-v1health) to hear about it.
 
 ## POST /v1/bans
 
@@ -111,8 +124,12 @@ curl -s http://127.0.0.1:8787/v1/bans \
 The answer has status 201:
 
 ```json
-{"ip": "203.0.113.7", "expires": "2027-01-01T12:00:00Z", "ignored": []}
+{"ip": "203.0.113.7", "range": "203.0.113.7", "expires": "2027-01-01T12:00:00Z", "ignored": []}
 ```
+
+`range` is what the ban covers. For IPv6 that is the whole `/64` network, such as
+`2001:db8:1:2::/64`, because one home connection gets all of it and can switch to
+a new address at any time.
 
 `expires` is `null` for a ban without an end. `ignored` lists identifiers that
 could not be used, such as the client ID `unknown`; the ban is saved without
@@ -121,7 +138,7 @@ them.
 To ban a user from the list of attempts, send `attempt_id` instead of `ip` and
 `identifiers`. Trapcat then bans the IP, name and client ID of that attempt.
 
-There is one ban per IP. Banning the same IP again replaces the reason and
+There is one ban per IP, or per IPv6 `/64`. Banning it again replaces the reason and
 duration, and adds the new name and client ID to the ones already known.
 
 ## GET /v1/attempts
@@ -143,20 +160,30 @@ never returned.
 
 ## GET /v1/bans
 
-All active bans. `client_ids` is how many client IDs are known.
+All active bans. `range` is what the ban covers: an IP, or a `/64` network for
+IPv6. `client_ids` is how many client IDs are known.
 
 ```json
 {"bans": [{
-  "ip": "203.0.113.7", "reason": "cheating", "names": ["Tom"], "client_ids": 1,
+  "ip": "2001:db8:1:2::", "range": "2001:db8:1:2::/64", "reason": "cheating", "names": ["Tom"], "client_ids": 1,
   "created": "2026-12-25T12:00:00Z", "expires": null
 }]}
 ```
 
+To keep a copy, send the `ETag` header of the last answer back as
+`If-None-Match`. If nothing changed, the answer is an empty 304. Check `expires`
+yourself: a ban in your copy can end while Trapcat is down.
+
 ## DELETE /v1/bans/{ip}
 
-Lifts the ban on an IP. Answers with status 204, or 404 if it is not banned.
+Lifts the ban on an IP. For IPv6, any address in the banned network works. Answers with status 204, or 404 if it is not banned.
 
 ## GET /v1/health
 
-Returns `{"status":"ok"}` while the agent is running. It needs no token, so
-monitoring can use it.
+Returns `{"status":"ok"}` while the agent is running and can read its database,
+and status 503 if it cannot. It needs no token, so monitoring can use it.
+
+`trapcat watch` uses it: it checks every 10 seconds and posts to your Discord
+webhook after three failed checks in a row, and again when Trapcat is back. Run
+it next to the agent with `deploy/systemd/trapcat-watch.service`. It runs on the
+same computer, so it cannot report that the whole computer is down.

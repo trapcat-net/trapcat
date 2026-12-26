@@ -41,7 +41,8 @@ can change that with `storage.keep_attempts_days`.
 
 ## Bans
 
-All active bans. **Unban** lifts the selected one.
+All active bans. **Unban** lifts the selected one. An IPv6 ban covers a whole
+`/64` network, because one home connection gets all of it.
 
 The lists refresh every 10 seconds, or press F5.
 

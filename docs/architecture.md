@@ -15,7 +15,7 @@ users ──► [ trapcat agent ] ──► your service (game server, website, 
 
 - **Self-hosted.** Data never leaves the server it protects.
 - **Privacy first.** Store hashed fingerprints, keep data for a limited time, never collect hardware serials or scan user devices.
-- **Never block on IP alone.** Shared IPs (CGNAT, mobile networks) are common, so decisions combine several signals and every block can be explained and appealed. A ban-list match alone has weight 60, below the default block threshold of 80: it flags, it does not block.
+- **Never block on IP alone.** Shared IPs (CGNAT, mobile networks) are common, so decisions combine several signals and every block can be explained and appealed. A ban-list match alone has weight 60, below the default block threshold of 80: it flags, it does not block. Admins who prefer to block can set `detection.banned_ip_blocks`.
 - **Stay available.** If one signal source fails, the others still decide. Trapcat never blocks everyone because a lookup is down.
 - **Fail loudly on config.** A feature that is configured but not available in the running build stops trapcat at startup instead of silently not protecting.
 
@@ -63,7 +63,8 @@ query it. If blocking in the firewall fails, the caller still gets the
 to it, so every connection is treated as an attacker: it is recorded as a
 `honeypot` attempt, the address is banned (loopback excepted), and the
 connection is held open and idle (a tarpit) to waste the scanner's time. The ban
-then flows to the real services through the normal ban list. The honeypot never
+then counts on the real services like any other. It never replaces a longer ban,
+or a banned user could connect to the honeypot to be free sooner. The honeypot never
 sends anything to or runs anything on the attacker's machine. Held connections
 are capped so a flood cannot exhaust the server.
 
@@ -82,6 +83,19 @@ such as `trapcat ban` open the same file, so a new ban applies to the next
 connection without restarting the agent. The schema version is kept in
 SQLite's `user_version`; migrations run on start, and a database written by
 a newer build is refused rather than modified.
+
+A ban on a public IPv6 address covers its `/64`, the network one customer gets,
+and is stored under the first address of it. Networks that unrelated people share
+(link-local, private, NAT64 and Teredo addresses) are banned by exact address.
+Attempts keep the exact address.
+
+## When the agent is down
+
+A service that gets no answer decides on its own, so an outage is a way in.
+Three things limit it: services can keep a copy of the ban list (`GET /v1/bans`
+with an `ETag`), `/v1/health` fails when the database does, and `trapcat watch`,
+a separate process, tells Discord when the agent stops answering. See
+[api.md](api.md#when-trapcat-does-not-answer).
 
 ## Recognizing a person
 
@@ -144,6 +158,7 @@ internal/score/     scoring and decisions
 internal/signals/   Signal type, Collector interface, ban-list, identity and IP-list collectors
 internal/store/     Store interface, SQLite and in-memory stores, schema migrations
 internal/version/   build information
+internal/watch/     alerts when the agent stops answering
 internal/wire/      JSON types shared by the API and its client
 ```
 
