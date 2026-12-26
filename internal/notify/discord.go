@@ -17,6 +17,7 @@ import (
 	"unicode"
 
 	"github.com/trapcat-net/trapcat/internal/event"
+	"github.com/trapcat-net/trapcat/internal/identity"
 	"github.com/trapcat-net/trapcat/internal/score"
 )
 
@@ -82,9 +83,9 @@ func (d *Discord) Notify(_ context.Context, ev event.Event, dec score.Decision) 
 	return nil
 }
 
-// due reports whether this IP and service may get a message now.
+// due reports whether this IP (or IPv6 network) and service may get a message now.
 func (d *Discord) due(ev event.Event) bool {
-	key := ev.IP.String() + "/" + ev.Service
+	key := identity.NetworkString(ev.IP) + "|" + ev.Service
 	now := d.now()
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -105,7 +106,9 @@ func (d *Discord) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case body := <-d.queue:
-			d.send(ctx, body)
+			if err := d.send(ctx, body); err != nil && ctx.Err() == nil {
+				d.log.Warn("notify: Discord message not sent", "err", err)
+			}
 			if n := d.dropped.Swap(0); n > 0 {
 				d.log.Warn("notify: Discord messages dropped because too many arrived at once", "dropped", n)
 			}
@@ -120,19 +123,15 @@ func (d *Discord) Run(ctx context.Context) {
 
 // send posts one message, waiting and retrying once if Discord asks us
 // to slow down.
-func (d *Discord) send(ctx context.Context, body []byte) {
-	for attempt := 0; attempt < 2; attempt++ {
+func (d *Discord) send(ctx context.Context, body []byte) error {
+	for attempt := 0; ; attempt++ {
 		wait, err := d.post(ctx, body)
-		if err == nil {
-			return
-		}
-		if wait <= 0 || attempt == 1 {
-			d.log.Warn("notify: Discord message not sent", "err", err)
-			return
+		if err == nil || wait <= 0 || attempt == 1 {
+			return err
 		}
 		select {
 		case <-ctx.Done():
-			return
+			return ctx.Err()
 		case <-time.After(wait):
 		}
 	}
@@ -186,6 +185,7 @@ func stripURL(err error) error {
 const (
 	colorBlock = 0xB00000
 	colorFlag  = 0xD4A017
+	colorUp    = 0x2F6B45
 )
 
 type discordPayload struct {
@@ -198,7 +198,7 @@ type discordEmbed struct {
 	Title       string         `json:"title"`
 	Description string         `json:"description"`
 	Color       int            `json:"color"`
-	Fields      []discordField `json:"fields"`
+	Fields      []discordField `json:"fields,omitempty"`
 	Timestamp   string         `json:"timestamp"`
 }
 
@@ -206,6 +206,29 @@ type discordField struct {
 	Name   string `json:"name"`
 	Value  string `json:"value"`
 	Inline bool   `json:"inline"`
+}
+
+// AgentStatus tells admins that the agent stopped answering, or answers
+// again, and waits until the message is sent. d is how long it was down.
+func (d *Discord) AgentStatus(ctx context.Context, up bool, down time.Duration) error {
+	embed := discordEmbed{
+		Title:       "Trapcat is not answering",
+		Description: "Your services may be letting banned users in. Check the server that runs Trapcat.",
+		Color:       colorBlock,
+	}
+	if up {
+		embed.Title = "Trapcat is back"
+		embed.Description = fmt.Sprintf("It did not answer for %s. Users who joined in that time were not checked.", down.Round(time.Second))
+		embed.Color = colorUp
+	}
+	embed.Timestamp = d.now().UTC().Format(time.RFC3339)
+	body, err := json.Marshal(discordPayload{
+		Username: "Trapcat", AllowedMentions: map[string][]any{"parse": {}}, Embeds: []discordEmbed{embed},
+	})
+	if err != nil {
+		return err
+	}
+	return d.send(ctx, body)
 }
 
 // discordMessage builds the message. Names and reasons can come from

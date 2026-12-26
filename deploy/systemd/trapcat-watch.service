@@ -1,0 +1,18 @@
+[Unit]
+Description=Discord alert when the Trapcat agent stops answering
+Documentation=https://github.com/trapcat-net/trapcat
+After=network-online.target trapcat.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/trapcat watch --config /etc/trapcat/config.yaml
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

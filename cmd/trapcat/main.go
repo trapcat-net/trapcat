@@ -31,6 +31,7 @@ Usage:
                                          show the score and reasons for a user
   trapcat lists                          show the VPN, datacenter and Tor lists
   trapcat lists update                   download the latest lists
+  trapcat watch        [--config FILE]   alert on Discord when the agent stops answering
   trapcat version                        print the version
 
 Default config: ` + config.DefaultPath + "\n"
@@ -75,6 +76,8 @@ func cli(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = cmdExplain(ctx, e, args[1:])
 	case "lists":
 		err = cmdLists(ctx, e, args[1:])
+	case "watch":
+		err = cmdWatch(ctx, e, args[1:])
 	case "help", "--help", "-h":
 		fmt.Fprint(stdout, usage)
 	default:

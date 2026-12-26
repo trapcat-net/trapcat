@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -127,6 +128,37 @@ func TestDiscordCooldown(t *testing.T) {
 	}
 }
 
+func TestDiscordCooldownCoversIPv6Network(t *testing.T) {
+	d := NewDiscord("http://127.0.0.1:1/x", slog.New(slog.DiscardHandler)) // Run never started
+	for _, ip := range []string{"2001:db8:1:2::1", "2001:db8:1:2::2", "2001:db8:1:3::1"} {
+		if err := d.Notify(context.Background(), first(blocked(ip, "Tom")), score.Decision{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(d.queue); n != 2 {
+		t.Fatalf("got %d messages, want one per network", n)
+	}
+}
+
+func first(ev event.Event, _ score.Decision) event.Event { return ev }
+
+func TestDiscordAgentStatus(t *testing.T) {
+	h := &hook{status: []int{http.StatusTooManyRequests}}
+	d := start(t, h, slog.New(slog.DiscardHandler))
+	ctx := context.Background()
+	if err := errors.Join(d.AgentStatus(ctx, false, 0), d.AgentStatus(ctx, true, 90*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	got := h.got()
+	if len(got) != 2 || !strings.Contains(got[0].Embeds[0].Title, "not answering") || !strings.Contains(got[1].Embeds[0].Description, "1m30s") {
+		t.Fatalf("got %+v", got)
+	}
+	d.url = "http://127.0.0.1:1/api/webhooks/1/topsecret"
+	if err := d.AgentStatus(ctx, false, 0); err == nil || strings.Contains(err.Error(), "topsecret") {
+		t.Fatalf("want an error without the token, got %v", err)
+	}
+}
+
 func TestDiscordRetriesAfterRateLimit(t *testing.T) {
 	h := &hook{status: []int{http.StatusTooManyRequests}}
 	d := start(t, h, slog.New(slog.DiscardHandler))
@@ -151,7 +183,9 @@ func TestDiscordErrorsDoNotLeakTheToken(t *testing.T) {
 
 	// An unreachable host: the client error would normally carry the URL.
 	d2 := NewDiscord("http://127.0.0.1:1/api/webhooks/1/topsecret", log)
-	d2.send(context.Background(), []byte("{}"))
+	if err := d2.send(context.Background(), []byte("{}")); err == nil || strings.Contains(err.Error(), "topsecret") {
+		t.Fatalf("want an error without the token, got %v", err)
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	if strings.Contains(buf.String(), "topsecret") {
