@@ -2,6 +2,21 @@
 
 Each release is a numbered build, from Build 1 on. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 11 · Paw
+
+Connects game servers scripted in Pawn.
+
+### Features
+
+- `trapcat.inc`, an include for multiplayer servers scripted in Pawn. Four calls check every player who joins, check again with the account after the login, kick those who are blocked, and send bans to Trapcat. See [plugins/pawn](https://github.com/trapcat-net/trapcat/tree/main/plugins/pawn); it is also in the download, under `plugins/pawn`
+- When Trapcat is down, the include kicks players whose IP is in its copy of the ban list and keeps new bans until they can be sent. Everybody who got in meanwhile is checked once Trapcat is back
+- A simple API with forms and plain text, for script languages that cannot send headers or JSON: `/v1/simple/connection`, `/v1/simple/ban` and `/v1/simple/bans`. See [docs/api.md](https://github.com/trapcat-net/trapcat/blob/main/docs/api.md#simple-api)
+
+### Notes
+
+- Tested on a real server with test bots, not yet on a public server with players. Reports are welcome
+- The database did not change, so you can go back to Build 10
+
 ## Build 10 · Paw
 
 ### Features
