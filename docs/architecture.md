@@ -57,6 +57,9 @@ is required, even on loopback, because any local process could otherwise
 query it. If blocking in the firewall fails, the caller still gets the
 `block` decision and can refuse the connection itself. See [api.md](api.md).
 
+`/v1/simple/` offers the same as forms and plain text, for script languages without
+headers or JSON. `plugins/pawn/trapcat.inc` uses it.
+
 ## Honeypot
 
 `internal/honeypot` opens a decoy port (`honeypot.listen`). No real user talks
@@ -192,6 +195,7 @@ internal/store/     Store interface, SQLite and in-memory stores, schema migrati
 internal/version/   build information
 internal/watch/     alerts when the agent stops answering
 internal/wire/      JSON types shared by the API and its client
+plugins/pawn/       include for game servers scripted in Pawn
 ```
 
 ## Releases

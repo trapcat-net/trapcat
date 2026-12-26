@@ -180,6 +180,43 @@ yourself: a ban in your copy can end while Trapcat is down.
 
 Lifts the ban on an IP. For IPv6, any address in the banned network works. Answers with status 204, or 404 if it is not banned.
 
+## Simple API
+
+For script languages that can send a form but no headers or JSON. These take a
+normal form (`application/x-www-form-urlencoded`) with the token as the field
+`token`, and answer in plain text. For servers scripted in Pawn there is a
+[ready-made include](https://github.com/trapcat-net/trapcat/tree/main/plugins/pawn).
+
+```console
+$ curl -s http://127.0.0.1:8787/v1/simple/connection \
+    -d "token=$TRAPCAT_TOKEN" -d ip=203.0.113.7 -d name=Tom -d client_id=1234
+block 85
+```
+
+| Request | Fields besides `token` | Answer |
+|---|---|---|
+| `POST /v1/simple/connection` | `ip`, `service`, `name`, `client_id` | `allow`, `flag` or `block`, then the score |
+| `POST /v1/simple/ban` | `ip`, `reason`, `duration_seconds`, `name`, `client_id` | `ok`, with status 201 |
+| `POST /v1/simple/bans` | `version`, `offset`, `limit` (1 to 1000, default 50) | The ban list, in pages |
+
+The fields mean the same as above. Errors have the same status codes and look like
+`error: what went wrong`. The token is only accepted in the body, because URLs end
+up in logs.
+
+The ban list starts with its version and the `offset` of the next page, or 0 on the
+last page. Then comes one ban per line, newest first: what it covers, and when it
+ends as Unix time, or 0 for never.
+
+```
+41-1798300000000000000 50
+203.0.113.7 0
+2001:db8:1:2::/64 1798386400
+```
+
+Send the version along for the next pages. Status 409 means that the list changed
+in between, so start again from `offset` 0. When you ask for the first page with the version
+you already have, the answer is `same`.
+
 ## GET /v1/health
 
 Returns `{"status":"ok"}` while the agent is running and can read its database,

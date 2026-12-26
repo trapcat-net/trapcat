@@ -16,7 +16,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
 </p>
 
-> 🚧 **Work in progress.** Risk scoring, bans by IP, name and client ID, VPN / datacenter / Tor detection and a local API for your service work today. A ready-made plugin for game servers comes next.
+> 🚧 **Work in progress.** Risk scoring, bans by IP, name and client ID, VPN / datacenter / Tor detection and a local API for your service work today. A ready-made include connects servers scripted in Pawn.
 
 ## Why Trapcat?
 
@@ -185,6 +185,17 @@ $ curl -s http://127.0.0.1:8787/v1/connections \
 
 It works from any language that can send an HTTP request. Your service can also ban users with `POST /v1/bans`. See [docs/api.md](docs/api.md) for the details.
 
+**Game servers scripted in Pawn** need no HTTP code of their own. Copy [`trapcat.inc`](plugins/pawn/) and add four calls:
+
+```pawn
+Trapcat_Init();                         // when the server starts
+Trapcat_Check(playerid);                // when a player joins
+Trapcat_SetAccount(playerid, account);  // after the login
+Trapcat_Ban(playerid, "cheating", 7);   // in your ban command, for 7 days
+```
+
+It kicks blocked players, keeps a copy of the banned IPs for when Trapcat is down, and checks everybody who got in meanwhile once it is back. See [plugins/pawn](plugins/pawn/).
+
 See [docs/architecture.md](docs/architecture.md) for how the pipeline works.
 
 ## Project layout
@@ -209,6 +220,7 @@ internal/wire/      JSON types of the API
 internal/version/   version and build information
 internal/watch/     alerts when the agent stops answering
 configs/            example configuration
+plugins/pawn/       include for game servers scripted in Pawn
 deploy/systemd/     systemd services and list-update timer
 docs/               architecture and design notes
 assets/             logo and wordmark
@@ -228,9 +240,10 @@ assets/             logo and wordmark
 - [x] Discord notifications
 - [x] IPv6 network bans, and an alert when Trapcat is down
 - [x] Notice brand-new users right after a ban
+- [x] Include for game servers scripted in Pawn
 - [ ] nftables blocking
 - [ ] TCP/IP fingerprinting
-- [ ] Integration SDK for multiplayer game platforms
+- [ ] Integrations for more multiplayer game platforms
 - [ ] eBPF/XDP blocking, Docker image, Helm chart
 
 ## Credits
