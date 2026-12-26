@@ -2,6 +2,30 @@
 
 Each release is a numbered build, from Build 1 on. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 9 · Paw
+
+Closes several ways for a banned user to get back in.
+
+### Features
+
+- A ban on an IPv6 address now covers its whole `/64` network, so switching to another address of the same connection no longer helps. Existing bans are converted when Trapcat starts
+- `detection.banned_ip_blocks: true` blocks a banned IP on its own instead of only flagging it. Off by default, because IPs are shared
+- `trapcat watch` posts to Discord when the agent stops answering and when it is back. Includes a systemd service
+- `GET /v1/bans` supports `ETag`, so a service can keep a copy of the ban list for when Trapcat is down. [docs/api.md](docs/api.md#when-trapcat-does-not-answer) explains how
+- The API returns `range` for bans, what the ban covers: an IP, or a `/64` network
+
+### Fixes
+
+- With `honeypot.ban_days` set, a banned user could connect to the honeypot to replace a long ban with a short one. The honeypot no longer shortens a ban
+- `/v1/health` now fails with status 503 when the database cannot be read
+- Discord sends one message per IPv6 network, so changing addresses cannot flood the channel
+- The honeypot docs said that real services refuse a trapped address. They only flag it, unless another signal agrees or `banned_ip_blocks` is on
+
+### Notes
+
+- After this update the database cannot be opened by Build 8 or older. Copy the file at `storage.path` first if you may want to go back
+- For IPv6, `ip` in ban answers is now the first address of the banned network
+
 ## Build 8 · Paw
 
 ### Features
