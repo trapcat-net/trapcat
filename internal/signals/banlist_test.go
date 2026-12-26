@@ -55,3 +55,13 @@ func TestBanListError(t *testing.T) {
 		t.Fatal("expected the lookup error")
 	}
 }
+
+func TestBanListNamesTheIPv6Network(t *testing.T) {
+	ctx := context.Background()
+	m := store.NewMemory()
+	_ = m.AddBan(ctx, store.Ban{IP: netip.MustParseAddr("2001:db8:1:2::1")})
+	sigs, err := BanList{Bans: m}.Collect(ctx, event.Event{IP: netip.MustParseAddr("2001:db8:1:2::99")})
+	if err != nil || len(sigs) != 1 || !strings.Contains(sigs[0].Reason, "2001:db8:1:2::99 is in the banned network 2001:db8:1:2::/64") {
+		t.Fatalf("got %+v %v", sigs, err)
+	}
+}

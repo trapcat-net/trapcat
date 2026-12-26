@@ -30,10 +30,6 @@ func NewMemory() *Memory {
 	return &Memory{bans: map[netip.Addr]Ban{}, now: time.Now}
 }
 
-// key normalizes addresses so an IPv4 address and its IPv4-mapped IPv6
-// form count as the same user.
-func key(ip netip.Addr) netip.Addr { return ip.Unmap() }
-
 func (m *Memory) AddBan(_ context.Context, b Ban) error {
 	if !b.IP.IsValid() {
 		return errors.New("store: ban needs a valid IP")

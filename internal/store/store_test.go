@@ -116,6 +116,42 @@ func TestMappedIPv4IsSameUser(t *testing.T) {
 	})
 }
 
+func TestIPv6BanCoversTheNetwork(t *testing.T) {
+	forEach(t, func(t *testing.T, s Store, _ *clock) {
+		first, second := netip.MustParseAddr("2001:db8:1:2::1"), netip.MustParseAddr("2001:db8:1:2:9:9:9:9")
+		_ = s.AddBan(ctx, Ban{IP: first, Names: []string{"Tom"}})
+		b, err := s.Ban(ctx, second)
+		if err != nil || b.Range() != "2001:db8:1:2::/64" || len(b.Names) != 1 {
+			t.Fatalf("another address in the network: got %+v %v", b, err)
+		}
+		if _, err := s.Ban(ctx, netip.MustParseAddr("2001:db8:1:3::1")); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("the next network should not be banned, got %v", err)
+		}
+		_ = s.AddBan(ctx, Ban{IP: second})
+		if bans, _ := s.Bans(ctx); len(bans) != 1 {
+			t.Fatalf("one network is one ban, got %v", bans)
+		}
+		if err := s.RemoveBan(ctx, first); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Ban(ctx, second); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("unbanned network: got %v", err)
+		}
+	})
+}
+
+func TestOutlasts(t *testing.T) {
+	forever, long, short := Ban{}, Ban{Expires: t0.Add(2 * time.Hour)}, Ban{Expires: t0.Add(time.Hour)}
+	for _, c := range []struct {
+		a, b Ban
+		want bool
+	}{{forever, short, true}, {long, short, true}, {short, long, false}, {short, forever, false}, {forever, forever, false}, {short, short, false}} {
+		if got := c.a.Outlasts(c.b); got != c.want {
+			t.Errorf("%v outlasts %v = %v", c.a.Expires, c.b.Expires, got)
+		}
+	}
+}
+
 func TestExpiredBan(t *testing.T) {
 	forEach(t, func(t *testing.T, s Store, c *clock) {
 		_ = s.AddBan(ctx, Ban{IP: ip1, Expires: t0.Add(time.Hour)})
@@ -156,7 +192,7 @@ func TestBansSorted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(bans) != 2 || bans[0].IP != ip2 || bans[1].IP != ip1 {
+		if len(bans) != 2 || bans[0].IP != key(ip2) || bans[1].IP != ip1 {
 			t.Fatalf("unexpected order: %v", bans)
 		}
 	})

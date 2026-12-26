@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"sync"
 
 	"github.com/trapcat-net/trapcat/internal/event"
@@ -77,7 +78,7 @@ func (c *Identity) clientID(ctx context.Context, raw string) ([]Signal, error) {
 	}
 	return []Signal{{
 		Name: "banned_client_id", Weight: ClientIDWeight,
-		Reason: "client ID belongs to a banned user, " + describeBan(ban.IP.String(), ban.Reason),
+		Reason: "client ID belongs to a banned user, " + describeBan(ban.IP, ban.Reason),
 	}}, nil
 }
 
@@ -103,7 +104,7 @@ func (c *Identity) name(ctx context.Context, ev event.Event) ([]Signal, error) {
 			}
 		}
 	}
-	where := describeBan(found.IP.String(), found.Reason)
+	where := describeBan(found.IP, found.Reason)
 	switch {
 	case best == identity.Same:
 		return []Signal{{
@@ -120,7 +121,8 @@ func (c *Identity) name(ctx context.Context, ev event.Event) ([]Signal, error) {
 }
 
 // describeBan names the ban by its IP, which is what `trapcat unban` needs.
-func describeBan(ip, reason string) string {
+func describeBan(addr netip.Addr, reason string) string {
+	ip := identity.NetworkString(addr)
 	if reason == "" {
 		return "ban on " + ip
 	}

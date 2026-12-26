@@ -14,6 +14,8 @@ import (
 var ErrNotFound = errors.New("store: not found")
 
 // Ban is one banned address, and what is known about the person behind it.
+// For IPv6 it covers the whole network of the address, see identity.Network,
+// and stores return the first address of that network.
 type Ban struct {
 	IP      netip.Addr
 	Reason  string
@@ -36,6 +38,21 @@ type BannedName struct {
 func (b Ban) Active(now time.Time) bool {
 	return b.Expires.IsZero() || now.Before(b.Expires)
 }
+
+// Range returns what the ban covers: an IP, or a /64 network for IPv6.
+func (b Ban) Range() string { return identity.NetworkString(b.IP) }
+
+// Outlasts reports whether b ends later than other. Two bans without an
+// end do not outlast each other.
+func (b Ban) Outlasts(other Ban) bool {
+	if other.Expires.IsZero() {
+		return false
+	}
+	return b.Expires.IsZero() || b.Expires.After(other.Expires)
+}
+
+// key returns the address that a ban on ip is stored under.
+func key(ip netip.Addr) netip.Addr { return identity.Network(ip).Addr() }
 
 // Attempt is a user who was flagged or blocked. The same user trying
 // again from the same IP raises Tries instead of adding an attempt.

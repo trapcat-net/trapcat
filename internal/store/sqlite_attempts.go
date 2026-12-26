@@ -29,7 +29,7 @@ func (s *SQLite) RecordAttempt(ctx context.Context, a Attempt) error {
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 		 ON CONFLICT (ip, service, name, client_id) DO UPDATE SET action = excluded.action,
 			score = excluded.score, reasons = excluded.reasons, last = excluded.last, tries = tries + 1`,
-		key(a.IP).String(), a.Service, a.Name, string(a.ClientID), a.Action, a.Score, string(reasons), last, last); err != nil {
+		a.IP.Unmap().String(), a.Service, a.Name, string(a.ClientID), a.Action, a.Score, string(reasons), last, last); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx,

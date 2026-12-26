@@ -10,6 +10,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/trapcat-net/trapcat/internal/identity"
 	"github.com/trapcat-net/trapcat/internal/store"
 )
 
@@ -92,7 +93,7 @@ func cmdBan(ctx context.Context, e env, args []string) error {
 	if err := s.AddBan(ctx, b); err != nil {
 		return err
 	}
-	fmt.Fprintf(e.stdout, "banned %s, expires: %s\n", ip, formatExpiry(b))
+	fmt.Fprintf(e.stdout, "banned %s, expires: %s\n", b.Range(), formatExpiry(b))
 	return nil
 }
 
@@ -106,7 +107,8 @@ func cmdUnban(ctx context.Context, e env, args []string) error {
 	if err != nil {
 		return err
 	}
-	ip, err := parseIP(pos[0])
+	// Accept the "/64" that `trapcat bans` shows behind IPv6 networks.
+	ip, err := parseIP(strings.TrimSuffix(pos[0], "/64"))
 	if err != nil {
 		return err
 	}
@@ -122,7 +124,7 @@ func cmdUnban(ctx context.Context, e env, args []string) error {
 		}
 		return err
 	}
-	fmt.Fprintf(e.stdout, "unbanned %s\n", ip)
+	fmt.Fprintf(e.stdout, "unbanned %s\n", identity.NetworkString(ip))
 	return nil
 }
 
@@ -153,7 +155,7 @@ func cmdBans(ctx context.Context, e env, args []string) error {
 	w := tabwriter.NewWriter(e.stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "IP\tNAMES\tCLIENT IDS\tBANNED\tEXPIRES\tREASON")
 	for _, b := range bans {
-		fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%s\t%s\n", b.IP, safe(strings.Join(b.Names, ", ")), len(b.ClientIDs),
+		fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%s\t%s\n", b.Range(), safe(strings.Join(b.Names, ", ")), len(b.ClientIDs),
 			b.Created.UTC().Format("2006-01-02 15:04 UTC"), formatExpiry(b), safe(b.Reason))
 	}
 	if err := w.Flush(); err != nil {

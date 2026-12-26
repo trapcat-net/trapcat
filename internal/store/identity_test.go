@@ -91,7 +91,7 @@ func TestNewestBanWinsForClientID(t *testing.T) {
 		_ = s.AddBan(ctx, Ban{IP: ip1, ClientIDs: []identity.ClientID{idA}})
 		c.set(t0.Add(time.Minute))
 		_ = s.AddBan(ctx, Ban{IP: ip2, ClientIDs: []identity.ClientID{idA}})
-		if b, err := s.BanByClientID(ctx, idA); err != nil || b.IP != ip2 {
+		if b, err := s.BanByClientID(ctx, idA); err != nil || b.IP != key(ip2) {
 			t.Fatalf("got %+v %v", b, err)
 		}
 	})

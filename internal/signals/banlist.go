@@ -15,6 +15,10 @@ import (
 // (CGNAT, mobile networks), so an IP match alone flags but never blocks.
 const BannedIPWeight = 60
 
+// BannedIPBlockWeight makes a ban-list match block on its own, for admins
+// who prefer that (detection.banned_ip_blocks).
+const BannedIPBlockWeight = 100
+
 // BanLookup is the part of store.Store that BanList needs.
 type BanLookup interface {
 	Ban(ctx context.Context, ip netip.Addr) (store.Ban, error)
@@ -41,6 +45,9 @@ func (b BanList) Collect(ctx context.Context, ev event.Event) ([]Signal, error) 
 		w = BannedIPWeight
 	}
 	reason := fmt.Sprintf("IP %s is on the ban list", ev.IP)
+	if r := ban.Range(); r != ban.IP.String() {
+		reason = fmt.Sprintf("IP %s is in the banned network %s", ev.IP, r)
+	}
 	if ban.Reason != "" {
 		reason += " (" + ban.Reason + ")"
 	}

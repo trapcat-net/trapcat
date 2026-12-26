@@ -11,7 +11,7 @@ func (m *Memory) RecordAttempt(_ context.Context, a Attempt) error {
 	if !a.IP.IsValid() {
 		return errors.New("store: attempt needs a valid IP")
 	}
-	a.IP = key(a.IP)
+	a.IP = a.IP.Unmap()
 	a.Reasons = slices.Clone(a.Reasons)
 	m.mu.Lock()
 	defer m.mu.Unlock()
