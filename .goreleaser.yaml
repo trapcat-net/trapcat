@@ -52,6 +52,7 @@ archives:
       - deploy/systemd/trapcat-lists.service
       - deploy/systemd/trapcat-lists.timer
       - deploy/systemd/trapcat-watch.service
+      - plugins/pawn/*
   - id: trapcat-gui
     ids: [trapcat-gui]
     formats: [tar.gz]

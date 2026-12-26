@@ -1,0 +1,78 @@
+# Trapcat for servers scripted in Pawn
+
+`trapcat.inc` connects a multiplayer server scripted in Pawn to Trapcat. It asks
+about every player who joins, kicks those Trapcat blocks, and sends your bans to
+Trapcat. It uses the server's own `HTTP()` function, so there is no plugin to install.
+
+## Install
+
+1. Run Trapcat on the same machine and [turn on the API](https://github.com/trapcat-net/trapcat/blob/main/docs/api.md#turn-it-on).
+2. Copy `trapcat.inc` to your compiler's `include` folder.
+3. Create `trapcat.ini` in the server's `scriptfiles` folder:
+
+   ```ini
+   address = 127.0.0.1:8787
+   token = the token from the Trapcat config
+   service = game-server
+   ```
+
+   `service` is a name from `protect` in the Trapcat config. You can leave it out
+   if there is only one. The token is a secret, so do not share this file.
+4. Add four calls to your script, after the include of your server's library and
+   its HTTP functions. [`example.pwn`](example.pwn) shows them in place.
+
+| Call | Where |
+|---|---|
+| `Trapcat_Init()` | `OnGameModeInit` |
+| `Trapcat_Check(playerid)` | `OnPlayerConnect` |
+| `Trapcat_SetAccount(playerid, account)` | After a correct password or a new registration |
+| `Trapcat_Ban(playerid, reason, days)` | In your ban command. Also kicks; without `days` the ban is forever |
+
+The server log then says `[trapcat] Connected`. If it says `NOT RUNNING` or
+`NOT WORKING`, the same line tells you why.
+
+## Do not skip the account
+
+Without `Trapcat_SetAccount`, Trapcat only knows the IP and name, and somebody who
+changes both gets in. With it, a banned account is blocked from any IP, and a new
+account made right after a ban is flagged.
+
+- Send the account's number from your database, which never changes.
+- Call it only after the login worked. Otherwise somebody could claim the account
+  of another player.
+- Do not send the player serial that the server offers. Several players can have
+  the same one, so a ban would also block honest players.
+
+## Your own reaction
+
+Add this to tell admins in the game, or to change what happens:
+
+```pawn
+public OnTrapcatResult(playerid, action, score)
+{
+	// TRAPCAT_ALLOW, TRAPCAT_FLAG, TRAPCAT_BLOCK or TRAPCAT_NO_ANSWER
+	return 0; // 1 = do not kick a blocked player
+}
+```
+
+It runs for each check: when a player joins, and again after the login. Do not
+tell players their score. It would help a banned one find out what to change.
+
+## When Trapcat is down
+
+- The include keeps a copy of the banned IPs, updated every 30 seconds, and
+  kicks players on it. The copy is lost when the game server restarts.
+- Everybody else gets in, and is checked as soon as Trapcat is back.
+- Bans from `Trapcat_Ban` are kept, up to 16, and sent when Trapcat is back. They
+  are lost if the game server restarts first.
+- To let nobody in meanwhile, kick on `TRAPCAT_NO_ANSWER` in `OnTrapcatResult`.
+
+## Good to know
+
+- Players can be on the server for a moment before the answer arrives, usually
+  a few milliseconds and at most 2 seconds.
+- `HTTP()` sends the token without encryption. Keep Trapcat on the same machine,
+  or in a private network.
+- To change a setting, define it before the include, such as
+  `#define TRAPCAT_MESSAGE "Banned. Appeal on our website."` The settings are at the
+  top of `trapcat.inc`.
