@@ -1,4 +1,4 @@
-// Package store keeps trapcat's local data: bans now, fingerprints later.
+// Package store keeps trapcat's local data: bans, attempts, and which client IDs were seen.
 package store
 
 import (
@@ -104,6 +104,17 @@ type Store interface {
 	Attempt(ctx context.Context, id int64) (Attempt, error)
 	// DeleteAttempts forgets attempts last made before the given time.
 	DeleteAttempts(ctx context.Context, before time.Time) error
+	// FirstSeen returns when a client ID was first seen, or ErrNotFound.
+	FirstSeen(ctx context.Context, id identity.ClientID) (time.Time, error)
+	// MarkSeen remembers that a client ID was seen.
+	MarkSeen(ctx context.Context, id identity.ClientID, at time.Time) error
+	// SeenSince returns the oldest first visit, or ErrNotFound.
+	SeenSince(ctx context.Context) (time.Time, error)
+	// DeleteSeen forgets client IDs last seen before the given time.
+	DeleteSeen(ctx context.Context, before time.Time) error
+	// UserBansSince returns active bans made since then on a user whose
+	// name or client ID is known. SQLite leaves out those two fields.
+	UserBansSince(ctx context.Context, since time.Time) ([]Ban, error)
 	// Close releases the store's resources.
 	Close() error
 }

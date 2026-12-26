@@ -22,12 +22,13 @@ type Memory struct {
 	now  func() time.Time
 
 	attempts []Attempt // oldest first
+	seen     map[identity.ClientID]seenTimes
 	lastID   int64
 }
 
 // NewMemory returns an empty in-memory store.
 func NewMemory() *Memory {
-	return &Memory{bans: map[netip.Addr]Ban{}, now: time.Now}
+	return &Memory{bans: map[netip.Addr]Ban{}, seen: map[identity.ClientID]seenTimes{}, now: time.Now}
 }
 
 func (m *Memory) AddBan(_ context.Context, b Ban) error {

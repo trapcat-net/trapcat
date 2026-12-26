@@ -57,6 +57,14 @@ var migrations = []step{
 	CREATE INDEX attempts_last ON attempts (last)`),
 	// 4: a ban on an IPv6 address covers its whole network
 	mergeIPv6Bans,
+	// 5: hashed client IDs that were seen, to recognize new users
+	stmt(`CREATE TABLE seen (
+		client_id TEXT PRIMARY KEY,
+		first     INTEGER NOT NULL,
+		last      INTEGER NOT NULL
+	) WITHOUT ROWID;
+	CREATE INDEX seen_first ON seen (first);
+	CREATE INDEX seen_last ON seen (last)`),
 }
 
 // mergeIPv6Bans stores every IPv6 ban under its network. Bans in the same
