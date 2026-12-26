@@ -54,10 +54,14 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 	if err != nil {
 		return nil, fmt.Errorf("storage: %w", err)
 	}
+	banList := signals.BanList{Bans: st}
+	if cfg.Detection.BannedIPBlocks {
+		banList.Weight = signals.BannedIPBlockWeight
+	}
 	a := &Agent{
 		Services:   cfg.Protect,
 		Store:      st,
-		Collectors: []signals.Collector{signals.BanList{Bans: st}, signals.NewIdentity(st, cfg.Detection.SimilarNames)},
+		Collectors: []signals.Collector{banList, signals.NewIdentity(st, cfg.Detection.SimilarNames)},
 		Scorer:     score.Scorer{FlagAbove: cfg.Scoring.FlagAbove, BlockAbove: cfg.Scoring.BlockAbove},
 		Enforcer:   enf,
 		Notifier:   notify.New(cfg.Actions.Notify, log),

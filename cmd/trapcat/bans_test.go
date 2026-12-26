@@ -79,3 +79,19 @@ func TestBansList(t *testing.T) {
 		}
 	}
 }
+
+func TestIPv6BanCoversTheNetwork(t *testing.T) {
+	cfg := testConfig(t, "  banned_ip_blocks: true\n")
+	if _, out, _ := trapcat("ban", "2001:db8:1:2::1", "--config", cfg); !strings.Contains(out, "banned 2001:db8:1:2::/64") {
+		t.Fatalf("ban: %q", out)
+	}
+	if _, out, _ := trapcat("explain", "2001:db8:1:2::99", "--config", cfg); !strings.Contains(out, "BLOCK") {
+		t.Fatalf("explain: %q", out)
+	}
+	if code, out, errOut := trapcat("unban", "2001:db8:1:2::/64", "--config", cfg); code != 0 {
+		t.Fatalf("unban: %q %q", out, errOut)
+	}
+	if _, out, _ := trapcat("explain", "2001:db8:1:2::99", "--config", cfg); !strings.Contains(out, "ALLOW") {
+		t.Fatalf("explain after unban: %q", out)
+	}
+}

@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"net/netip"
 	"os"
 
 	tk "modernc.org/tk9.0"
@@ -90,19 +89,11 @@ func clientFromConfig(path string) (*client.Client, error) {
 	if !cfg.API.Enabled() {
 		return nil, errors.New("the API is turned off. Set api.listen and api.token in the config and restart trapcat")
 	}
-	addr, err := netip.ParseAddrPort(cfg.API.Listen)
+	addr, err := cfg.API.LocalAddr()
 	if err != nil {
 		return nil, err
 	}
-	// 0.0.0.0 means every address of this computer; use the local one.
-	if addr.Addr().IsUnspecified() {
-		local := netip.AddrFrom4([4]byte{127, 0, 0, 1})
-		if addr.Addr().Is6() {
-			local = netip.IPv6Loopback()
-		}
-		addr = netip.AddrPortFrom(local, addr.Port())
-	}
-	return client.New(addr.String(), cfg.API.Token)
+	return client.New(addr, cfg.API.Token)
 }
 
 // showConnect asks for the address and token of another server.

@@ -157,3 +157,21 @@ func TestDiscordWebhook(t *testing.T) {
 		t.Fatalf("want an error without the token, got %v", err)
 	}
 }
+
+func TestBannedIPBlocksNeedsAReachableThreshold(t *testing.T) {
+	cfg := "protect:\n  - {name: a, port: 40000, protocol: udp}\ndetection: {banned_ip_blocks: true}\n"
+	if _, err := Load(writeFile(t, cfg)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(writeFile(t, cfg+"scoring: {block_above: 100}\n")); err == nil {
+		t.Fatal("block_above 100 never blocks, so this should be refused")
+	}
+}
+
+func TestLocalAddr(t *testing.T) {
+	for listen, want := range map[string]string{"127.0.0.1:1": "127.0.0.1:1", "0.0.0.0:1": "127.0.0.1:1", "[::]:1": "[::1]:1"} {
+		if got, err := (API{Listen: listen}).LocalAddr(); err != nil || got != want {
+			t.Errorf("%s: got %s %v, want %s", listen, got, err, want)
+		}
+	}
+}

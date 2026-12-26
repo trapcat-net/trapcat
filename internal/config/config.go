@@ -41,7 +41,8 @@ type Detection struct {
 	VPNCheck       bool   `yaml:"vpn_check"` // use the IP lists below
 	TCPFingerprint bool   `yaml:"tcp_fingerprint"`
 	SimilarNames   bool   `yaml:"similar_names"`
-	ListsDir       string `yaml:"lists_dir"` // where downloaded lists are kept
+	BannedIPBlocks bool   `yaml:"banned_ip_blocks"` // a banned IP blocks on its own instead of flagging
+	ListsDir       string `yaml:"lists_dir"`        // where downloaded lists are kept
 	Lists          []List `yaml:"lists"`
 }
 
@@ -153,6 +154,23 @@ const MinTokenLength = 32
 // Enabled reports whether the API should be served.
 func (a API) Enabled() bool { return a.Listen != "" }
 
+// LocalAddr returns the IP:port that programs on this computer reach the
+// API at. It differs from Listen for 0.0.0.0, which means every address.
+func (a API) LocalAddr() (string, error) {
+	ap, err := netip.ParseAddrPort(a.Listen)
+	if err != nil {
+		return "", err
+	}
+	if ap.Addr().IsUnspecified() {
+		local := netip.AddrFrom4([4]byte{127, 0, 0, 1})
+		if ap.Addr().Is6() {
+			local = netip.IPv6Loopback()
+		}
+		ap = netip.AddrPortFrom(local, ap.Port())
+	}
+	return ap.String(), nil
+}
+
 func (a API) validate() []error {
 	if !a.Enabled() {
 		return nil
@@ -228,6 +246,9 @@ func (c Config) Validate() error {
 	sc := c.Scoring
 	if sc.FlagAbove < 0 || sc.BlockAbove > 100 || sc.FlagAbove >= sc.BlockAbove {
 		errs = append(errs, fmt.Errorf("scoring: need 0 <= flag_above < block_above <= 100, got %d and %d", sc.FlagAbove, sc.BlockAbove))
+	}
+	if c.Detection.BannedIPBlocks && sc.BlockAbove >= 100 {
+		errs = append(errs, errors.New("detection.banned_ip_blocks: nothing can block while scoring.block_above is 100"))
 	}
 	switch c.Actions.Firewall {
 	case "nftables", "none":
