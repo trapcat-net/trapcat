@@ -36,7 +36,7 @@ Users who were flagged or blocked, newest first. Select one to see why.
 **Ban** bans the selected user with everything that is known: IP, name and
 client ID. With nobody selected it asks for an IP.
 
-Users who look fine are never recorded. Others are forgotten after 30 days; you
+Users who look fine are never listed. Others are forgotten after 30 days; you
 can change that with `storage.keep_attempts_days`.
 
 ## Bans

@@ -51,7 +51,9 @@ identifiers are accepted but not used yet.
 **`client_id` must belong to one person**, such as an account ID or an ID your
 client software creates once per installation, and users should not be able to
 choose it freely. A match blocks on its own, so never send a value that many
-users share. If you have no ID for a user, leave it out.
+users share. If you have no ID for a user, leave it out. Without an ID, Trapcat
+cannot tell whether a user is new, so decide yourself whether to let in a client
+that should have one.
 
 Answer:
 

@@ -5,16 +5,16 @@ Trapcat is one self-hosted Go binary that sits next to the services it protects.
 ```
 users ──► [ trapcat agent ] ──► your service (game server, website, API, SSH)
                │
-               ├─ collects signals   network: IP, ASN, VPN/datacenter, TCP/IP fingerprint, latency
-               │                     service: names, client IDs, behaviour
+               ├─ collects signals   network: IP, internet provider, VPN/datacenter/Tor
+               │                     service: names, client IDs, who is new
                ├─ risk score 0-100   above flag_above → notify admins, above block_above → block
-               └─ enforcement        nftables (planned), eBPF/XDP later
+               └─ enforcement        your service refuses the user (nftables planned)
 ```
 
 ## Principles
 
 - **Self-hosted.** Data never leaves the server it protects.
-- **Privacy first.** Store hashed fingerprints, keep data for a limited time, never collect hardware serials or scan user devices.
+- **Privacy first.** Store client IDs only as hashes, keep data for a limited time, never collect hardware serials or scan user devices.
 - **Never block on IP alone.** Shared IPs (CGNAT, mobile networks) are common, so decisions combine several signals and every block can be explained and appealed. A ban-list match alone has weight 60, below the default block threshold of 80: it flags, it does not block. Admins who prefer to block can set `detection.banned_ip_blocks`.
 - **Stay available.** If one signal source fails, the others still decide. Trapcat never blocks everyone because a lookup is down.
 - **Fail loudly on config.** A feature that is configured but not available in the running build stops trapcat at startup instead of silently not protecting.
@@ -32,11 +32,11 @@ event ──► collectors ──► signals ──► scorer ──► decision
 | Step | Package | What it does |
 |---|---|---|
 | Event | `internal/event` | One connection: IP, port, protocol, time, and identifiers the service knows (name, client ID) |
-| Collectors | `internal/signals` | Each `Collector` looks at an event and returns `Signal`s with a weight and a human-readable reason. Today: the ban list, banned names and client IDs, and VPN / datacenter / Tor IP lists |
+| Collectors | `internal/signals` | Each `Collector` looks at an event and returns `Signal`s with a weight and a human-readable reason. Today: the ban list, banned names and client IDs, new users, and VPN / datacenter / Tor IP lists |
 | Scorer | `internal/score` | Adds the weights (clamped to 0-100) and returns a `Decision`: allow, flag or block, with the reasons |
 | Enforcer | `internal/enforce` | Carries out blocks. `log-only` today, nftables next |
 | Notifier | `internal/notify` | Tells admins about flags and blocks: Discord, through a queue so a slow Discord never delays a decision |
-| Store | `internal/store` | Bans with names and hashed client IDs now, fingerprints later. SQLite on disk, plus an in-memory store for tests |
+| Store | `internal/store` | Bans with names and hashed client IDs, attempts, and which hashed client IDs were seen. SQLite on disk, plus an in-memory store for tests |
 | Agent | `internal/agent` | Builds the pipeline from the config and runs events through it |
 
 Every step is a Go interface, so new signal sources, firewalls, notification
@@ -71,7 +71,8 @@ are capped so a flood cannot exhaust the server.
 ## Attempts
 
 `Agent.Handle` records every flagged or blocked user, so admins can see who
-tried to get in. Allowed users are never recorded. The same user on the same IP
+tried to get in. Allowed users are never listed; only their hashed client ID is
+kept, see [New users](#new-users). The same user on the same IP
 and service is one row with a counter, at most 10,000 rows are kept, and rows
 older than `storage.keep_attempts_days` are deleted every hour. Client IDs are
 stored as hashes, as in bans.
@@ -124,6 +125,37 @@ The agent keeps banned names in memory. Every change to the bans raises a
 revision number in the database, and names are loaded again when it changes,
 so a ban from the command line counts for the next connection.
 
+## New users
+
+Somebody who changes IP, name and client ID at once matches no ban. What is left
+is the timing: they show up as a brand-new user soon after the ban. The newcomer
+collector gives a user whose client ID was first seen within the last 24 hours:
+
+| Signal | Weight | When |
+|---|---|---|
+| `new_user` | +5 | always |
+| `joined_after_ban` | +25 | first seen within 30 minutes after a ban |
+| `same_provider` | +25 | on the internet provider of a user banned in the 24 hours before |
+
+All three add up to 55, which flags. Honest new users can match too, so these
+never block on their own. They do block together with, for example, a banned IP
+(+60) or the name of a banned user (+35).
+
+- Only bans on a known user count, meaning a name or client ID is in the ban.
+  Otherwise every scanner in the honeypot would make new users suspicious.
+- `same_provider` is skipped for addresses on a VPN, datacenter or Tor list,
+  because strangers share those, and for the banned network itself.
+- For the first 7 days nobody is called new, since every regular would be.
+- Users without a client ID are not judged.
+
+To know who is new, Trapcat keeps the SHA-256 hash of each client ID with the
+first and last visit, and no IP or name. A hash is deleted
+`storage.keep_seen_days` (180) after the last visit; 0 turns all of this off. At
+most a million are kept.
+
+Providers come from the public-domain table of [iptoasn.com](https://iptoasn.com),
+which `trapcat lists update` downloads (about 11 MB) next to the IP lists.
+
 ## IP lists
 
 VPN, datacenter and Tor lists are plain text files, one IP or CIDR per line,
@@ -161,8 +193,6 @@ internal/version/   build information
 internal/watch/     alerts when the agent stops answering
 internal/wire/      JSON types shared by the API and its client
 ```
-
-Planned packages: `internal/capture` (packet capture), `internal/fingerprint`.
 
 ## Releases
 

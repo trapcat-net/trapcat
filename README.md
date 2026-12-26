@@ -16,17 +16,17 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
 </p>
 
-> 🚧 **Work in progress.** Risk scoring, bans by IP, name and client ID, VPN / datacenter / Tor detection and a local API for your service work today. Fingerprinting and firewall blocking come next.
+> 🚧 **Work in progress.** Risk scoring, bans by IP, name and client ID, VPN / datacenter / Tor detection and a local API for your service work today. A ready-made plugin for game servers comes next.
 
 ## Why Trapcat?
 
 Most tools block an **IP address**. A banned user changes IP, turns on a VPN, and is back in a minute.
 
-**Other tools block IPs. Trapcat recognizes the person behind them.** It combines network signals (TCP/IP fingerprint, ASN, VPN and datacenter ranges, latency) with service signals (names, client identifiers, behaviour) into one risk score, then flags or blocks.
+**Other tools block IPs. Trapcat recognizes the person behind them.** It combines network signals (IP, internet provider, VPN, datacenter and Tor ranges) with service signals (names, client IDs, who is new) into one risk score, then flags or blocks.
 
 - **Self-hosted:** one Go binary on your own server. No account, no cloud, player data stays with you.
 - **Any service:** multiplayer game platforms and clients, websites, APIs, cloud services, SSH.
-- **Network level:** blocks with nftables (eBPF/XDP planned) before traffic reaches your service.
+- **Explains itself:** every flag and block comes with its score and reasons.
 
 ## Quick start (development)
 
@@ -95,6 +95,23 @@ Signals:
 ```
 
 A client ID blocks on its own. A name alone never does, because honest people share names. Client IDs are stored only as hashes.
+
+## Brand-new user, right after a ban
+
+Somebody who changes IP, name and client ID at once matches no ban. Trapcat still notices when a brand-new user shows up right after one, on the same internet provider:
+
+```console
+$ trapcat explain 198.51.100.77 --name Somebody --client-id d4e5f6
+Score:     55 / 100
+Decision:  FLAG  (flag above 50, block above 80)
+
+Signals:
+  +5   new_user          client ID was never seen before today
+  +25  joined_after_ban  first seen 4 min after the ban on 198.51.100.1 (cheating)
+  +25  same_provider     new user on the same internet provider (Home Net, AS64500) as a recent ban on 198.51.100.1 (cheating)
+```
+
+This only flags, because honest people can be new too. It needs client IDs from your service and starts after a week of learning who your regulars are. For that, Trapcat keeps a hash of each client ID and the dates of the first and last visit, and no IP or name; `storage.keep_seen_days: 0` turns it off. See [docs/architecture.md](docs/architecture.md#new-users).
 
 ## Admin window
 
@@ -210,6 +227,7 @@ assets/             logo and wordmark
 - [x] Honeypot: a decoy port that bans and tarpits scanners
 - [x] Discord notifications
 - [x] IPv6 network bans, and an alert when Trapcat is down
+- [x] Notice brand-new users right after a ban
 - [ ] nftables blocking
 - [ ] TCP/IP fingerprinting
 - [ ] Integration SDK for multiplayer game platforms
@@ -217,7 +235,7 @@ assets/             logo and wordmark
 
 ## Credits
 
-VPN and datacenter lists by [X4BNet/lists_vpn](https://github.com/X4BNet/lists_vpn) (MIT), built from [IPLocate.io](https://www.iplocate.io) ASN data (CC BY-SA 4.0). Tor exit list by [the Tor Project](https://www.torproject.org). Trapcat does not ship these lists; each server downloads them from the source.
+VPN and datacenter lists by [X4BNet/lists_vpn](https://github.com/X4BNet/lists_vpn) (MIT), built from [IPLocate.io](https://www.iplocate.io) ASN data (CC BY-SA 4.0). Tor exit list by [the Tor Project](https://www.torproject.org). Internet provider data by [iptoasn.com](https://iptoasn.com) (public domain). Trapcat does not ship these lists; each server downloads them from the source.
 
 ## Security
 
