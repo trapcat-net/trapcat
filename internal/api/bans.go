@@ -35,28 +35,36 @@ func (s *Server) ban(w http.ResponseWriter, r *http.Request) {
 	if !s.read(w, r, &req) {
 		return
 	}
+	resp, status, err := s.addBan(r.Context(), req)
+	if err != nil {
+		s.writeError(w, status, err.Error())
+		return
+	}
+	s.writeJSON(w, status, resp)
+}
+
+// addBan checks the request and saves the ban. The error is safe to show
+// to the caller, together with the HTTP status.
+func (s *Server) addBan(ctx context.Context, req wire.BanRequest) (wire.BanResult, int, error) {
 	attempt := store.Attempt{}
 	if req.AttemptID != 0 {
 		if req.IP != "" || len(req.Identifiers) != 0 {
-			s.writeError(w, http.StatusBadRequest, "attempt_id: cannot be combined with ip or identifiers")
-			return
+			return wire.BanResult{}, http.StatusBadRequest, errors.New("attempt_id: cannot be combined with ip or identifiers")
 		}
 		var err error
-		attempt, err = s.Store.Attempt(r.Context(), req.AttemptID)
+		attempt, err = s.Store.Attempt(ctx, req.AttemptID)
 		if errors.Is(err, store.ErrNotFound) {
-			s.writeError(w, http.StatusNotFound, "attempt_id: this attempt is no longer known")
-			return
+			return wire.BanResult{}, http.StatusNotFound, errors.New("attempt_id: this attempt is no longer known")
 		}
 		if err != nil {
-			s.storeError(w, r, err)
-			return
+			s.Log.ErrorContext(ctx, "api: could not read the attempt", "err", err)
+			return wire.BanResult{}, http.StatusInternalServerError, errDatabase
 		}
 		req.IP = attempt.IP.String()
 	}
 	b, ignored, err := newBan(req, time.Now())
 	if err != nil {
-		s.writeError(w, http.StatusBadRequest, err.Error())
-		return
+		return wire.BanResult{}, http.StatusBadRequest, err
 	}
 	if attempt.Name != "" {
 		b.Names = append(b.Names, attempt.Name)
@@ -64,19 +72,18 @@ func (s *Server) ban(w http.ResponseWriter, r *http.Request) {
 	if attempt.ClientID != "" {
 		b.ClientIDs = append(b.ClientIDs, attempt.ClientID)
 	}
-	if err := s.Store.AddBan(r.Context(), b); err != nil {
-		s.Log.ErrorContext(r.Context(), "api: could not save the ban", "ip", b.IP, "err", err)
-		s.writeError(w, http.StatusInternalServerError, "could not save the ban")
-		return
+	if err := s.Store.AddBan(ctx, b); err != nil {
+		s.Log.ErrorContext(ctx, "api: could not save the ban", "ip", b.IP, "err", err)
+		return wire.BanResult{}, http.StatusInternalServerError, errors.New("could not save the ban")
 	}
-	s.Log.InfoContext(r.Context(), "banned through the API", "ip", b.IP, "reason", b.Reason, "ignored", ignored)
+	s.Log.InfoContext(ctx, "banned through the API", "ip", b.IP, "reason", b.Reason, "ignored", ignored)
 
 	resp := wire.BanResult{IP: b.IP.String(), Range: b.Range(), Ignored: ignored}
 	if !b.Expires.IsZero() {
 		expires := b.Expires.UTC().Truncate(time.Second)
 		resp.Expires = &expires
 	}
-	s.writeJSON(w, http.StatusCreated, resp)
+	return resp, http.StatusCreated, nil
 }
 
 // newBan checks the request. An identifier that cannot be used does not

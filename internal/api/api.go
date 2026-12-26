@@ -37,6 +37,8 @@ type Server struct {
 	Services []config.Service // the protected services callers may name
 	Token    string           // bearer token every caller must send; empty refuses everyone
 	Log      *slog.Logger
+
+	list banList // for the simple API
 }
 
 // Handler returns the API's routes.
@@ -48,6 +50,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/bans", s.auth(s.bans))
 	mux.HandleFunc("POST /v1/bans", s.auth(s.ban))
 	mux.HandleFunc("DELETE /v1/bans/{ip}", s.auth(s.unban))
+	mux.HandleFunc("POST /v1/simple/connection", s.simple(s.simpleConnection, "ip", "service", "name", "client_id"))
+	mux.HandleFunc("POST /v1/simple/ban", s.simple(s.simpleBan, "ip", "reason", "duration_seconds", "name", "client_id"))
+	mux.HandleFunc("POST /v1/simple/bans", s.simple(s.simpleBans, "version", "offset", "limit"))
 	return mux
 }
 
@@ -97,19 +102,22 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 
 // auth lets a request through only with the right bearer token.
 func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
-	want := sha256.Sum256([]byte(s.Token))
 	return func(w http.ResponseWriter, r *http.Request) {
 		scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-		// Comparing hashes takes the same time whatever the token's
-		// content or length.
-		got := sha256.Sum256([]byte(token))
-		if s.Token == "" || !strings.EqualFold(scheme, "Bearer") || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
+		if !strings.EqualFold(scheme, "Bearer") || !s.validToken(token) {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			s.writeError(w, http.StatusUnauthorized, "missing or wrong API token")
 			return
 		}
 		next(w, r)
 	}
+}
+
+// validToken reports whether token is the right one. Comparing hashes
+// takes the same time whatever the token's content or length.
+func (s *Server) validToken(token string) bool {
+	got, want := sha256.Sum256([]byte(token)), sha256.Sum256([]byte(s.Token))
+	return s.Token != "" && subtle.ConstantTimeCompare(got[:], want[:]) == 1
 }
 
 func (s *Server) writeError(w http.ResponseWriter, status int, msg string) {

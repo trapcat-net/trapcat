@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -48,28 +49,35 @@ func (s *Server) connection(w http.ResponseWriter, r *http.Request) {
 	if !s.read(w, r, &req) {
 		return
 	}
-	ev, err := s.event(req)
+	d, status, err := s.judge(r.Context(), req)
 	if err != nil {
-		s.writeError(w, http.StatusBadRequest, err.Error())
+		s.writeError(w, status, err.Error())
 		return
 	}
-
-	d, err := s.Judge.Handle(r.Context(), ev)
-	if err != nil {
-		s.Log.ErrorContext(r.Context(), "api: connection not fully handled", "ip", ev.IP, "err", err)
-		// If only the firewall failed, the decision still stands, and
-		// the caller can refuse the connection itself.
-		if d.Action != score.Block {
-			s.writeError(w, http.StatusInternalServerError, "could not judge the connection")
-			return
-		}
-	}
-
 	resp := connectionResponse{Action: d.Action.String(), Score: d.Score, Signals: []signalResponse{}}
 	for _, sig := range d.Signals {
 		resp.Signals = append(resp.Signals, signalResponse{Name: sig.Name, Weight: sig.Weight, Reason: sig.Reason})
 	}
 	s.writeJSON(w, http.StatusOK, resp)
+}
+
+// judge checks the request and gets the decision. The error is safe to
+// show to the caller, together with the HTTP status.
+func (s *Server) judge(ctx context.Context, req connectionRequest) (score.Decision, int, error) {
+	ev, err := s.event(req)
+	if err != nil {
+		return score.Decision{}, http.StatusBadRequest, err
+	}
+	d, err := s.Judge.Handle(ctx, ev)
+	if err != nil {
+		s.Log.ErrorContext(ctx, "api: connection not fully handled", "ip", ev.IP, "err", err)
+		// If only the firewall failed, the decision still stands, and
+		// the caller can refuse the connection itself.
+		if d.Action != score.Block {
+			return d, http.StatusInternalServerError, errors.New("could not judge the connection")
+		}
+	}
+	return d, http.StatusOK, nil
 }
 
 // read decodes the request body into v. If that fails it answers with

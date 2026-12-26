@@ -98,7 +98,9 @@ func (s *Server) unban(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+var errDatabase = errors.New("database error, see the trapcat log")
+
 func (s *Server) storeError(w http.ResponseWriter, r *http.Request, err error) {
 	s.Log.ErrorContext(r.Context(), "api: database error", "path", r.URL.Path, "err", err)
-	s.writeError(w, http.StatusInternalServerError, "database error, see the trapcat log")
+	s.writeError(w, http.StatusInternalServerError, errDatabase.Error())
 }
