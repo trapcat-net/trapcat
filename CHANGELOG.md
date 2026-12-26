@@ -2,6 +2,26 @@
 
 Each release is a numbered build, from Build 1 on. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 10 · Paw
+
+### Features
+
+- Trapcat notices a banned user who changes IP, name and client ID at once: a brand-new user (+5) who first shows up within 30 minutes after a ban (+25) or uses the same internet provider as a recently banned user (+25). Together these flag, and never block on their own
+- `trapcat lists update` also downloads a table of internet providers (about 11 MB, public domain, by iptoasn.com). `detection.providers_url: ""` turns that off
+
+### Changes
+
+- **Privacy:** to know who is new, Trapcat now keeps a hash of the client ID of every user, also those it allows, with the first and last visit. No IP or name is kept with it, and it is deleted 180 days after the last visit. `storage.keep_seen_days: 0` turns this off
+- The setting `detection.tcp_fingerprint` is gone: it never did anything. Old configs that contain it still work
+- The systemd service no longer asks for network admin rights, which Trapcat does not use
+- README and docs no longer describe firewall blocking and fingerprinting as if they already work
+
+### Notes
+
+- The check for new users starts after a week, once Trapcat knows your regulars. It needs client IDs from your service
+- Run `trapcat lists update` once after updating to get the provider table
+- After this update the database cannot be opened by Build 9 or older. Copy the file at `storage.path` first if you may want to go back
+
 ## Build 9 · Paw
 
 Closes several ways for a banned user to get back in.
