@@ -2,19 +2,21 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/trapcat-net/trapcat/internal/event"
 	"github.com/trapcat-net/trapcat/internal/identity"
 	"github.com/trapcat-net/trapcat/internal/score"
+	"github.com/trapcat-net/trapcat/internal/signals"
 	"github.com/trapcat-net/trapcat/internal/store"
 )
 
-// pruneInterval is how often old attempts are deleted.
+// pruneInterval is how often old data is deleted.
 const pruneInterval = time.Hour
 
-// record remembers a flagged or blocked user for admins. Users who are
-// allowed are never recorded. A failure is logged and does not change
+// record remembers a flagged or blocked user for admins. Of users who are
+// allowed, only a hashed client ID is kept, see markSeen. A failure is logged and does not change
 // the decision.
 func (a *Agent) record(ctx context.Context, ev event.Event, d score.Decision) {
 	if a.KeepAttempts <= 0 {
@@ -35,14 +37,45 @@ func (a *Agent) record(ctx context.Context, ev event.Event, d score.Decision) {
 	}
 }
 
-// pruneAttempts deletes attempts older than KeepAttempts, now and then
-// every interval until ctx is done.
-func (a *Agent) pruneAttempts(ctx context.Context, interval time.Duration) {
+// markSeen remembers the user's hashed client ID and nothing else, so that
+// trapcat can tell new users from regulars.
+func (a *Agent) markSeen(ctx context.Context, ev event.Event) {
+	if a.KeepSeen <= 0 {
+		return
+	}
+	id, err := identity.ParseClientID(ev.Identifier(event.IDClientID))
+	if err != nil {
+		return
+	}
+	if err := a.Store.MarkSeen(ctx, id, ev.Time); err != nil {
+		a.Log.WarnContext(ctx, "could not remember the client ID", "ip", ev.IP, "err", err)
+	}
+}
+
+// logLearning tells admins when the check for new users is not active yet.
+func (a *Agent) logLearning(ctx context.Context) {
+	if a.KeepSeen <= 0 {
+		return
+	}
+	since, err := a.Store.SeenSince(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		a.Log.Info("new users are not checked yet: trapcat first learns for a week who your regulars are")
+	} else if until := since.Add(signals.Learning); err == nil && time.Now().Before(until) {
+		a.Log.Info("new users are not checked yet: trapcat is still learning who your regulars are", "until", until.Local().Format(time.DateTime))
+	}
+}
+
+// prune deletes attempts older than KeepAttempts and client IDs not seen
+// for KeepSeen, now and then every interval until ctx is done.
+func (a *Agent) prune(ctx context.Context, interval time.Duration) {
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
 		if err := a.Store.DeleteAttempts(ctx, time.Now().Add(-a.KeepAttempts)); err != nil && ctx.Err() == nil {
 			a.Log.Warn("could not delete old attempts", "err", err)
+		}
+		if err := a.Store.DeleteSeen(ctx, time.Now().Add(-a.KeepSeen)); err != nil && ctx.Err() == nil {
+			a.Log.Warn("could not delete old client IDs", "err", err)
 		}
 		select {
 		case <-ctx.Done():

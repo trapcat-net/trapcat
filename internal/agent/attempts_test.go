@@ -49,7 +49,7 @@ func TestOldAttemptsArePruned(t *testing.T) {
 	_ = a.Store.RecordAttempt(ctx, store.Attempt{IP: banned, Name: "new", Last: now})
 	c, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
 	defer cancel()
-	a.pruneAttempts(c, time.Hour)
+	a.prune(c, time.Hour)
 	if got, _ := a.Store.Attempts(ctx, 10); len(got) != 1 || got[0].Name != "new" {
 		t.Fatalf("got %+v", got)
 	}

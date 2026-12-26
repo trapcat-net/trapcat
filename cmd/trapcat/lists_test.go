@@ -1,6 +1,7 @@
 package main
 
 import (
+	"compress/gzip"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,6 +16,12 @@ func listsConfig(t *testing.T) string {
 			_, _ = w.Write([]byte("203.0.113.0/24\n198.51.100.7\n"))
 			return
 		}
+		if r.URL.Path == "/providers.gz" {
+			z := gzip.NewWriter(w)
+			_, _ = z.Write([]byte("203.0.113.0\t203.0.113.255\t64500\tAL\tHome Net\n"))
+			_ = z.Close()
+			return
+		}
 		http.NotFound(w, r)
 	}))
 	t.Cleanup(srv.Close)
@@ -22,7 +29,7 @@ func listsConfig(t *testing.T) string {
 	httpClient = srv.Client
 	t.Cleanup(func() { httpClient = old })
 
-	return testConfig(t, "  lists:\n",
+	return testConfig(t, "  providers_url: "+srv.URL+"/providers.gz\n", "  lists:\n",
 		"    - {name: vpn, weight: 25, urls: ["+srv.URL+"/vpn.txt]}\n",
 		"    - {name: broken, weight: 20, urls: ["+srv.URL+"/missing.txt]}\n")
 }
@@ -39,7 +46,7 @@ func TestListsUpdateAndStatus(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("one list fails, so exit should be 1, got %d", code)
 	}
-	if !strings.Contains(out, "vpn: 2 ranges") || !strings.Contains(errOut, "broken:") || !strings.Contains(errOut, "previous versions are kept") {
+	if !strings.Contains(out, "vpn: 2 ranges") || !strings.Contains(out, "providers: ") || !strings.Contains(errOut, "broken:") || !strings.Contains(errOut, "previous versions are kept") {
 		t.Fatalf("update output: %q %q", out, errOut)
 	}
 

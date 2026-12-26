@@ -51,6 +51,7 @@ func testConfig(t *testing.T) config.Config {
 	cfg.Protect = []config.Service{{Name: "game-server", Port: 40000, Protocol: "udp"}}
 	cfg.Storage.Path = filepath.Join(t.TempDir(), "trapcat.db")
 	cfg.Detection.ListsDir = t.TempDir() // empty: no lists downloaded
+	cfg.Detection.ProvidersURL = ""
 	return cfg
 }
 

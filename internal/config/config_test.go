@@ -175,3 +175,20 @@ func TestLocalAddr(t *testing.T) {
 		}
 	}
 }
+
+func TestNewUserSettings(t *testing.T) {
+	base := "protect:\n  - {name: a, port: 40000, protocol: udp}\n"
+	cases := map[string]bool{
+		"": true,
+		"storage: {keep_seen_days: 0}\ndetection: {providers_url: 'http://plain.example'}\n": true, // off, so not checked
+		"storage: {keep_seen_days: 7}\n":                            false,
+		"detection: {providers_url: 'http://plain.example/x.gz'}\n": false,
+		"detection: {providers_url: ''}\n":                          true,
+		"detection: {tcp_fingerprint: true}\n":                      true, // removed setting in an old config
+	}
+	for extra, ok := range cases {
+		if _, err := Load(writeFile(t, base+extra)); (err == nil) != ok {
+			t.Errorf("%q: got %v, want ok=%v", extra, err, ok)
+		}
+	}
+}

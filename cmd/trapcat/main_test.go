@@ -16,6 +16,9 @@ func testConfig(t *testing.T, extra ...string) string {
 	t.Helper()
 	dir := t.TempDir()
 	slash := filepath.ToSlash(dir)
+	if !strings.Contains(strings.Join(extra, ""), "providers_url") {
+		extra = append([]string{"  providers_url: ''\n"}, extra...) // tests must not download it
+	}
 	cfg := "protect:\n  - name: game-server\n    port: 40000\n    protocol: udp\n" +
 		"storage:\n  path: " + slash + "/trapcat.db\n" +
 		"detection:\n  lists_dir: " + slash + "/lists\n" + strings.Join(extra, "")

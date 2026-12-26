@@ -39,11 +39,11 @@ type Service struct {
 // Detection switches individual signals on or off.
 type Detection struct {
 	VPNCheck       bool   `yaml:"vpn_check"` // use the IP lists below
-	TCPFingerprint bool   `yaml:"tcp_fingerprint"`
 	SimilarNames   bool   `yaml:"similar_names"`
 	BannedIPBlocks bool   `yaml:"banned_ip_blocks"` // a banned IP blocks on its own instead of flagging
 	ListsDir       string `yaml:"lists_dir"`        // where downloaded lists are kept
 	Lists          []List `yaml:"lists"`
+	ProvidersURL   string `yaml:"providers_url"` // which internet provider owns which IPs; empty turns it off
 }
 
 // List is one downloadable list of IP ranges, such as VPN or Tor exits.
@@ -57,6 +57,14 @@ type List struct {
 func (l List) Path(dir string) string {
 	return filepath.Join(dir, l.Name+".txt")
 }
+
+// ProvidersPath returns where the table of internet providers is stored.
+func (d Detection) ProvidersPath() string {
+	return filepath.Join(d.ListsDir, "providers.tsv.gz")
+}
+
+// DefaultProvidersURL is public domain data (PDDL) by iptoasn.com.
+const DefaultProvidersURL = "https://iptoasn.com/data/ip2asn-combined.tsv.gz"
 
 // DefaultLists are the public lists trapcat uses unless the config
 // names its own. VPN and datacenter lists: X4BNet/lists_vpn (MIT),
@@ -111,6 +119,16 @@ func (n Notify) validate() []error {
 type Storage struct {
 	Path             string `yaml:"path"`
 	KeepAttemptsDays int    `yaml:"keep_attempts_days"` // flagged and blocked users; 0 records none
+	KeepSeenDays     int    `yaml:"keep_seen_days"`     // hashed client IDs, to recognize new users; 0 turns this off
+}
+
+// MinKeepSeenDays keeps users known for much longer than trapcat needs to
+// learn who is a regular.
+const MinKeepSeenDays = 30
+
+// UseProviders reports whether the table of internet providers is needed.
+func (c Config) UseProviders() bool {
+	return c.Storage.KeepSeenDays > 0 && c.Detection.ProvidersURL != ""
 }
 
 // Honeypot is a decoy port. Anyone who connects to it is recorded and,
@@ -190,14 +208,16 @@ func (a API) validate() []error {
 func Default() Config {
 	return Config{
 		Detection: Detection{
-			VPNCheck: true, TCPFingerprint: true, SimilarNames: true,
+			VPNCheck: true, SimilarNames: true,
 			ListsDir: "/var/lib/trapcat/lists",
 			Lists:    DefaultLists(),
+
+			ProvidersURL: DefaultProvidersURL,
 		},
 		Scoring:  Scoring{FlagAbove: 50, BlockAbove: 80},
 		Actions:  Actions{Firewall: "none"},
 		Honeypot: Honeypot{Ban: true},
-		Storage:  Storage{Path: "/var/lib/trapcat/trapcat.db", KeepAttemptsDays: 30},
+		Storage:  Storage{Path: "/var/lib/trapcat/trapcat.db", KeepAttemptsDays: 30, KeepSeenDays: 180},
 	}
 }
 
@@ -260,6 +280,17 @@ func (c Config) Validate() error {
 	}
 	if d := c.Storage.KeepAttemptsDays; d < 0 || d > 3650 {
 		errs = append(errs, fmt.Errorf("storage.keep_attempts_days: %d is out of range 0-3650", d))
+	}
+	if d := c.Storage.KeepSeenDays; d != 0 && (d < MinKeepSeenDays || d > 3650) {
+		errs = append(errs, fmt.Errorf("storage.keep_seen_days: %d must be 0 (off) or %d-3650", d, MinKeepSeenDays))
+	}
+	if c.UseProviders() {
+		if u, err := url.Parse(c.Detection.ProvidersURL); err != nil || u.Scheme != "https" || u.Host == "" {
+			errs = append(errs, fmt.Errorf("detection.providers_url: %q must be an https:// URL", c.Detection.ProvidersURL))
+		}
+		if c.Detection.ListsDir == "" {
+			errs = append(errs, errors.New("detection.lists_dir is required for detection.providers_url"))
+		}
 	}
 	errs = append(errs, c.Actions.Notify.validate()...)
 	errs = append(errs, c.API.validate()...)

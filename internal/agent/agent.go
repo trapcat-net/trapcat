@@ -39,8 +39,11 @@ type Agent struct {
 	// KeepAttempts is how long flagged and blocked users are remembered.
 	// Zero records nobody.
 	KeepAttempts time.Duration
+	// KeepSeen is how long hashed client IDs are remembered, to know who
+	// is new. Zero remembers nobody.
+	KeepSeen time.Duration
 
-	lists []*watchedList // IP lists, reloaded when their files change
+	lists []*watchedList // downloaded lists, reloaded when their files change
 }
 
 // New builds an agent from the configuration and opens its database.
@@ -58,6 +61,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 	if cfg.Detection.BannedIPBlocks {
 		banList.Weight = signals.BannedIPBlockWeight
 	}
+	lists, watched := loadLists(cfg.Detection, log)
 	a := &Agent{
 		Services:   cfg.Protect,
 		Store:      st,
@@ -70,10 +74,16 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 		Honeypot:   cfg.Honeypot,
 
 		KeepAttempts: time.Duration(cfg.Storage.KeepAttemptsDays) * 24 * time.Hour,
-		lists:        loadLists(cfg.Detection, log),
+		KeepSeen:     time.Duration(cfg.Storage.KeepSeenDays) * 24 * time.Hour,
+		lists:        watched,
 	}
-	for _, w := range a.lists {
-		a.Collectors = append(a.Collectors, w.c)
+	for _, l := range lists {
+		a.Collectors = append(a.Collectors, l)
+	}
+	if a.KeepSeen > 0 {
+		c, watched := newcomer(cfg, st, lists, log)
+		a.Collectors = append(a.Collectors, c)
+		a.lists = append(a.lists, watched...)
 	}
 	return a, nil
 }
@@ -106,6 +116,7 @@ func (a *Agent) Handle(ctx context.Context, ev event.Event) (score.Decision, err
 		return d, err
 	}
 
+	a.markSeen(ctx, ev)
 	if d.Action != score.Allow {
 		a.record(ctx, ev, d)
 	}
@@ -182,7 +193,8 @@ func (a *Agent) Run(ctx context.Context) error {
 	if r, ok := a.Notifier.(notify.Runner); ok {
 		wg.Go(func() { r.Run(ctx) })
 	}
-	wg.Go(func() { a.pruneAttempts(ctx, pruneInterval) })
+	a.logLearning(ctx)
+	wg.Go(func() { a.prune(ctx, pruneInterval) })
 	a.watchLists(ctx, ListReloadInterval) // returns at once if there are no lists
 	<-ctx.Done()
 	wg.Wait() // requests still running need the store

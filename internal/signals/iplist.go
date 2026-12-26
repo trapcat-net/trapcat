@@ -3,6 +3,7 @@ package signals
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"sync/atomic"
 
 	"github.com/trapcat-net/trapcat/internal/event"
@@ -34,11 +35,14 @@ func (l *IPList) List() string { return l.list }
 // Replace swaps in a new version of the list.
 func (l *IPList) Replace(set *iplist.Set) { l.set.Store(set) }
 
+// Contains reports whether ip is on the list.
+func (l *IPList) Contains(ip netip.Addr) bool { return l.set.Load().Contains(ip) }
+
 // Len returns the number of ranges currently loaded.
 func (l *IPList) Len() int { return l.set.Load().Len() }
 
 func (l *IPList) Collect(_ context.Context, ev event.Event) ([]Signal, error) {
-	if !l.set.Load().Contains(ev.IP) {
+	if !l.Contains(ev.IP) {
 		return nil, nil
 	}
 	return []Signal{{

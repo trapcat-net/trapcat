@@ -9,6 +9,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/trapcat-net/trapcat/internal/config"
 	"github.com/trapcat-net/trapcat/internal/iplist"
 	"github.com/trapcat-net/trapcat/internal/version"
 )
@@ -38,34 +39,33 @@ func cmdListsStatus(e env, args []string) error {
 	if err != nil {
 		return err
 	}
-	d := cfg.Detection
-	if !d.VPNCheck {
-		fmt.Fprintln(e.stdout, "detection.vpn_check is off: IP lists are not used")
-		return nil
+	files := listFiles(cfg)
+	if !cfg.Detection.VPNCheck {
+		fmt.Fprintln(e.stdout, "detection.vpn_check is off: VPN, datacenter and Tor lists are not used")
 	}
-	if len(d.Lists) == 0 {
-		fmt.Fprintln(e.stdout, "no IP lists configured")
+	if len(files) == 0 {
+		fmt.Fprintln(e.stdout, "no lists are used")
 		return nil
 	}
 
 	w := tabwriter.NewWriter(e.stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "LIST\tWEIGHT\tRANGES\tUPDATED")
 	missing := 0
-	for _, l := range d.Lists {
-		info, err := os.Stat(l.Path(d.ListsDir))
+	for _, l := range files {
+		info, err := os.Stat(l.path)
 		if errors.Is(err, os.ErrNotExist) {
 			missing++
-			fmt.Fprintf(w, "%s\t%+d\t-\tnot downloaded\n", l.Name, l.Weight)
+			fmt.Fprintf(w, "%s\t%s\t-\tnot downloaded\n", l.name, l.weight)
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		_, st, err := iplist.LoadFile(l.Path(d.ListsDir))
+		st, err := l.load()
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(w, "%s\t%+d\t%d\t%s\n", l.Name, l.Weight, st.Ranges, info.ModTime().UTC().Format("2006-01-02 15:04 UTC"))
+		fmt.Fprintf(w, "%s\t%s\t%d\t%s\n", l.name, l.weight, st.Ranges, info.ModTime().UTC().Format("2006-01-02 15:04 UTC"))
 	}
 	if err := w.Flush(); err != nil {
 		return err
@@ -76,6 +76,47 @@ func cmdListsStatus(e env, args []string) error {
 	return nil
 }
 
+// listFile is one downloadable file that the config uses.
+type listFile struct {
+	name, weight, path string
+	load               func() (iplist.Stats, error)
+	fetch              func(ctx context.Context, client *http.Client, userAgent string) (iplist.Stats, error)
+}
+
+func listFiles(cfg config.Config) []listFile {
+	var out []listFile
+	d := cfg.Detection
+	if d.VPNCheck {
+		for _, l := range d.Lists {
+			path := l.Path(d.ListsDir)
+			out = append(out, listFile{
+				name: l.Name, weight: fmt.Sprintf("%+d", l.Weight), path: path,
+				load: func() (iplist.Stats, error) {
+					_, st, err := iplist.LoadFile(path)
+					return st, err
+				},
+				fetch: func(ctx context.Context, client *http.Client, userAgent string) (iplist.Stats, error) {
+					return iplist.Fetch(ctx, client, userAgent, l.URLs, path)
+				},
+			})
+		}
+	}
+	if cfg.UseProviders() {
+		path := d.ProvidersPath()
+		out = append(out, listFile{
+			name: "providers", weight: "-", path: path,
+			load: func() (iplist.Stats, error) {
+				_, st, err := iplist.LoadProviders(path)
+				return st, err
+			},
+			fetch: func(ctx context.Context, client *http.Client, userAgent string) (iplist.Stats, error) {
+				return iplist.FetchProviders(ctx, client, userAgent, d.ProvidersURL, path)
+			},
+		})
+	}
+	return out
+}
+
 func cmdListsUpdate(ctx context.Context, e env, args []string) error {
 	fs, path := flags(e, "lists update")
 	fs.Usage = listsUsage(e, fs.PrintDefaults)
@@ -83,26 +124,26 @@ func cmdListsUpdate(ctx context.Context, e env, args []string) error {
 	if err != nil {
 		return err
 	}
-	d := cfg.Detection
-	if !d.VPNCheck || len(d.Lists) == 0 {
-		fmt.Fprintln(e.stdout, "no IP lists to update (detection.vpn_check is off or no lists are configured)")
+	files := listFiles(cfg)
+	if len(files) == 0 {
+		fmt.Fprintln(e.stdout, "no lists to update: the config does not use any")
 		return nil
 	}
 
 	client := httpClient()
 	ua := "trapcat/build-" + version.Build
 	failed := 0
-	for _, l := range d.Lists {
-		st, err := iplist.Fetch(ctx, client, ua, l.URLs, l.Path(d.ListsDir))
+	for _, l := range files {
+		st, err := l.fetch(ctx, client, ua)
 		if err != nil {
 			failed++
-			fmt.Fprintf(e.stderr, "%s: %v\n", l.Name, err)
+			fmt.Fprintf(e.stderr, "%s: %v\n", l.name, err)
 			continue
 		}
-		fmt.Fprintf(e.stdout, "%s: %d ranges\n", l.Name, st.Ranges)
+		fmt.Fprintf(e.stdout, "%s: %d ranges\n", l.name, st.Ranges)
 	}
 	if failed > 0 {
-		return fmt.Errorf("%d of %d lists could not be updated; the previous versions are kept", failed, len(d.Lists))
+		return fmt.Errorf("%d of %d lists could not be updated; the previous versions are kept", failed, len(files))
 	}
 	fmt.Fprintln(e.stdout, "A running trapcat picks up the new lists within a minute.")
 	return nil
