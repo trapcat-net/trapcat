@@ -2,6 +2,7 @@ package honeypot
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -188,5 +189,44 @@ func waitFor(t *testing.T, cond func() bool) {
 			t.Fatal("condition not met in time")
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// flaky fails to accept a few times, like a server with too many open files.
+type flaky struct {
+	net.Listener
+	mu    sync.Mutex
+	fails int
+}
+
+func (f *flaky) Accept() (net.Conn, error) {
+	f.mu.Lock()
+	f.fails--
+	left := f.fails
+	f.mu.Unlock()
+	if left >= 0 {
+		return nil, errors.New("too many open files")
+	}
+	return f.Listener.Accept()
+}
+
+func TestGoesOnAfterAcceptErrors(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &recorder{}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- newServer(r).Serve(ctx, &flaky{Listener: ln, fails: 3}) }()
+	conn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	waitFor(t, func() bool { a, _ := r.counts(); return a == 1 })
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("an error here would stop the whole agent: %v", err)
 	}
 }

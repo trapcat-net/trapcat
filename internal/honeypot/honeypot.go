@@ -29,6 +29,12 @@ const (
 	// flood cannot exhaust memory or file descriptors. Extra connections
 	// are still recorded and banned, then closed at once.
 	maxOpen = 256
+	// maxPending is how many connections are handled at once, held or
+	// waiting to be recorded. Beyond it they are closed unseen, because
+	// protecting the real services matters more.
+	maxPending = 512
+	// maxBackoff is the longest wait after a connection could not be accepted.
+	maxBackoff = time.Second
 	// holdTime is how long a trapped connection is kept open and idle.
 	holdTime = 30 * time.Second
 )
@@ -48,56 +54,58 @@ type Server struct {
 	Banner string        // optional text sent to make the port look real
 	Log    *slog.Logger
 
-	port int           // the port being protected, for the ban reason
-	sem  chan struct{} // limits held connections
+	port    int           // the port being protected, for the ban reason
+	sem     chan struct{} // limits held connections
+	pending chan struct{} // limits connections altogether
+	saving  sync.Mutex    // one hit is saved at a time, so a flood cannot crowd out real users
 }
 
 // Serve accepts decoy connections on ln until ctx is done, then stops.
-// It closes ln.
+// It closes ln. When a connection cannot be accepted, for example because
+// there are too many open files, it waits and goes on: a flooded honeypot
+// must not take the protection of the real services down.
 func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	s.sem = make(chan struct{}, maxOpen)
+	s.pending = make(chan struct{}, maxPending)
 	if ap, err := netip.ParseAddrPort(ln.Addr().String()); err == nil {
 		s.port = int(ap.Port())
 	}
-	// A context for in-flight connections, canceled on shutdown so held
-	// connections let go instead of waiting out holdTime.
-	hctx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	stop := context.AfterFunc(ctx, func() { _ = ln.Close() })
+	defer stop()
+	defer func() { _ = ln.Close() }()
 
 	var wg sync.WaitGroup
-	accepted := make(chan net.Conn)
-	errc := make(chan error, 1)
-	go func() {
-		for {
-			conn, err := ln.Accept()
-			if err != nil {
-				errc <- err
-				return
-			}
-			accepted <- conn
-		}
-	}()
-
+	defer wg.Wait()
+	backoff := time.Duration(0)
 	for {
-		select {
-		case <-ctx.Done():
-			_ = ln.Close()
-			cancel()
-			wg.Wait()
-			return nil
-		case err := <-errc:
-			cancel()
-			wg.Wait()
-			if ctx.Err() != nil || errors.Is(err, net.ErrClosed) {
-				return nil
+		conn, err := ln.Accept()
+		if ctx.Err() != nil {
+			if err == nil {
+				_ = conn.Close()
 			}
+			return nil
+		}
+		if errors.Is(err, net.ErrClosed) {
 			return fmt.Errorf("honeypot accept: %w", err)
-		case conn := <-accepted:
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				s.handle(hctx, conn)
-			}()
+		}
+		if err != nil {
+			backoff = min(max(2*backoff, 5*time.Millisecond), maxBackoff)
+			s.Log.WarnContext(ctx, "honeypot: could not accept a connection, trying again", "err", err)
+			select {
+			case <-ctx.Done():
+			case <-time.After(backoff):
+			}
+			continue
+		}
+		backoff = 0
+		select {
+		case s.pending <- struct{}{}:
+			wg.Go(func() {
+				defer func() { <-s.pending }()
+				s.handle(ctx, conn)
+			})
+		default:
+			_ = conn.Close()
 		}
 	}
 }
@@ -124,6 +132,11 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 
 // trap records the hit and bans the address.
 func (s *Server) trap(ctx context.Context, ip netip.Addr) {
+	s.saving.Lock()
+	defer s.saving.Unlock()
+	if ctx.Err() != nil {
+		return
+	}
 	now := time.Now()
 	reason := fmt.Sprintf("connected to the honeypot on port %d", s.port)
 	if err := s.Store.RecordAttempt(ctx, store.Attempt{
@@ -142,8 +155,7 @@ func (s *Server) trap(ctx context.Context, ip netip.Addr) {
 	if s.BanFor > 0 {
 		ban.Expires = now.Add(s.BanFor)
 	}
-	// Adding a ban replaces the one that is there. Never do that with a
-	// shorter ban: a banned user could connect here to be free sooner.
+	// Leave a longer ban alone, so that it keeps its reason.
 	if old, err := s.Store.Ban(ctx, ip); err == nil && !ban.Outlasts(old) {
 		return
 	}
