@@ -16,6 +16,7 @@ import (
 
 const (
 	maxReason      = 512                      // bytes
+	maxName        = 64                       // bytes, of an admin
 	maxBanDuration = 100 * 365 * 24 * 60 * 60 // seconds, 100 years
 )
 
@@ -106,6 +107,9 @@ func newBan(req wire.BanRequest, now time.Time) (store.Ban, []string, error) {
 	if len(req.Reason) > maxReason || !identity.Printable(req.Reason) {
 		return store.Ban{}, nil, fmt.Errorf("reason: must be plain text of at most %d bytes", maxReason)
 	}
+	if len(req.BannedBy) > maxName || !identity.Printable(req.BannedBy) {
+		return store.Ban{}, nil, fmt.Errorf("banned_by: must be plain text of at most %d bytes", maxName)
+	}
 	if req.DurationSeconds < 0 || req.DurationSeconds > maxBanDuration {
 		return store.Ban{}, nil, fmt.Errorf("duration_seconds: must be between 0 (forever) and %d", maxBanDuration)
 	}
@@ -113,7 +117,7 @@ func newBan(req wire.BanRequest, now time.Time) (store.Ban, []string, error) {
 		return store.Ban{}, nil, err
 	}
 
-	b := store.Ban{IP: ip, Reason: req.Reason, Created: now}
+	b := store.Ban{IP: ip, Reason: req.Reason, By: req.BannedBy, Created: now}
 	if req.DurationSeconds > 0 {
 		b.Expires = now.Add(time.Duration(req.DurationSeconds) * time.Second)
 	}

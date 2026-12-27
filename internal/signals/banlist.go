@@ -55,5 +55,5 @@ func (b BanList) Collect(ctx context.Context, ev event.Event) ([]Signal, error) 
 	if ban.Reason != "" {
 		reason += " (" + ban.Reason + ")"
 	}
-	return []Signal{{Name: "banned_ip", Weight: w, Reason: reason}}, nil
+	return []Signal{{Name: "banned_ip", Weight: w, Reason: reason, Evidence: "same IP", Ban: &Match{Ban: ban}}}, nil
 }

@@ -33,6 +33,7 @@ scoring:
   # That also refuses some honest new users, for example right after a ban.
 
 actions:
+  trial: false          # true: only report whom trapcat would block, and let everybody in
   firewall: none        # the only choice for now: your service refuses users through the API
   notify:
     discord_webhook: ""   # Discord channel webhook: Channel settings > Integrations > Webhooks
@@ -48,6 +49,21 @@ storage:
 # api:
 #   listen: 127.0.0.1:8787
 #   token: ""            # create one with: openssl rand -hex 32
+
+# Bans that your game server makes with its own /ban command. Trapcat only reads them.
+# Use file or mysql. Test it with: trapcat server-bans. See docs/server-bans.md.
+# server_bans:
+#   file: /home/gameserver/bans.json
+#   mysql:
+#     address: 127.0.0.1:3306
+#     user: trapcat      # a login that can only read
+#     password: ""
+#     database: game
+#     query: |
+#       SELECT b.ip AS ip, b.name AS name, p.id AS account, b.reason AS reason,
+#              b.admin AS banned_by, b.banned_at AS banned_at, b.expires AS expires
+#       FROM bans b LEFT JOIN players p ON p.name = b.name
+#   every_seconds: 5
 
 # Honeypot: a decoy port. Whoever connects is recorded, their connection is
 # held open to waste a scanner's time, and the address counts as suspicious

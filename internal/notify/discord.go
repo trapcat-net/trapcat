@@ -53,8 +53,20 @@ type Discord struct {
 }
 
 type lastMessage struct {
-	at     time.Time
-	action score.Action
+	at    time.Time
+	level int
+}
+
+// urgency returns how much admins want to know about the decision.
+func urgency(dec score.Decision) int {
+	level := int(dec.Action)
+	if dec.Trial {
+		level = int(score.Block)
+	}
+	if dec.Back != nil {
+		level++
+	}
+	return level
 }
 
 // NewDiscord returns a notifier for the webhook at url. Call Run to send.
@@ -80,7 +92,7 @@ func (d *Discord) Notify(_ context.Context, ev event.Event, dec score.Decision) 
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	key := identity.NetworkString(ev.IP) + "|" + ev.Service
-	if !d.due(key, dec.Action) {
+	if !d.due(key, urgency(dec)) {
 		return nil
 	}
 	select {
@@ -92,7 +104,7 @@ func (d *Discord) Notify(_ context.Context, ev event.Event, dec score.Decision) 
 	if len(d.last) >= maxCooldownKeys {
 		d.last = map[string]lastMessage{} // a flood of new IPs: start over rather than grow
 	}
-	d.last[key] = lastMessage{at: d.now(), action: dec.Action}
+	d.last[key] = lastMessage{at: d.now(), level: urgency(dec)}
 	return nil
 }
 
@@ -100,9 +112,9 @@ func (d *Discord) Notify(_ context.Context, ev event.Event, dec score.Decision) 
 // message now. A block after a flag always does: many services ask when a
 // user joins and again after the login, and admins must not be left
 // thinking that a user got in. The caller holds d.mu.
-func (d *Discord) due(key string, action score.Action) bool {
+func (d *Discord) due(key string, level int) bool {
 	last, ok := d.last[key]
-	return !ok || action > last.action || d.now().Sub(last.at) >= d.cooldown
+	return !ok || level > last.level || d.now().Sub(last.at) >= d.cooldown
 }
 
 // Run sends queued messages until ctx is done.
@@ -245,6 +257,8 @@ func discordMessage(ev event.Event, dec score.Decision) discordPayload {
 	title, color := "Flagged", colorFlag
 	if dec.Action == score.Block {
 		title, color = "Blocked", colorBlock
+	} else if dec.Trial {
+		title, color = "Would be blocked (trial mode)", colorBlock
 	}
 	name := ev.Identifier(event.IDName)
 	if name == "" {
@@ -257,6 +271,9 @@ func discordMessage(ev event.Event, dec score.Decision) discordPayload {
 	why := "• " + strings.Join(reasons, "\n• ")
 	if len(reasons) == 0 {
 		why = "no signals"
+	}
+	if dec.Back != nil {
+		return backMessage(ev, dec)
 	}
 	fields := []discordField{
 		{Name: "IP address", Value: ev.IP.String(), Inline: true},
@@ -273,6 +290,41 @@ func discordMessage(ev event.Event, dec score.Decision) discordPayload {
 			Title:       truncate(title+": "+escape(truncate(name, 100)), 256),
 			Description: fmt.Sprintf("Score %d of 100 on %s", dec.Score, escape(truncate(ev.Service, 100))),
 			Color:       color,
+			Fields:      fields,
+			Timestamp:   ev.Time.UTC().Format(time.RFC3339),
+		}},
+	}
+}
+
+// backMessage is about a banned player who came back.
+func backMessage(ev event.Event, dec score.Decision) discordPayload {
+	r := dec.Back
+	result := "Blocked"
+	switch {
+	case dec.Trial:
+		result = "Let in, because Trapcat is in trial mode"
+	case dec.Action != score.Block:
+		result = "Let in"
+	}
+	lines := make([]string, 0, 5)
+	for _, l := range r.Lines(ev.Time) {
+		what, text, _ := strings.Cut(l, ": ")
+		lines = append(lines, "**"+what+":** "+escape(truncate(text, 400)))
+	}
+	fields := []discordField{
+		{Name: "Result", Value: fmt.Sprintf("%s, %d of 100 points", result, dec.Score), Inline: true},
+		{Name: "Service", Value: escape(truncate(ev.Service, 100)), Inline: true},
+	}
+	if dec.Code != "" {
+		fields = append(fields, discordField{Name: "Appeal code", Value: dec.Code, Inline: true})
+	}
+	return discordPayload{
+		Username:        "Trapcat",
+		AllowedMentions: map[string][]any{"parse": {}},
+		Embeds: []discordEmbed{{
+			Title:       truncate(escape(r.Title()), 256),
+			Description: strings.Join(lines, "\n"),
+			Color:       colorBlock,
 			Fields:      fields,
 			Timestamp:   ev.Time.UTC().Format(time.RFC3339),
 		}},

@@ -54,7 +54,7 @@ func (s *Server) attempts(w http.ResponseWriter, r *http.Request) {
 	for _, a := range found {
 		resp.Attempts = append(resp.Attempts, wire.Attempt{
 			ID: a.ID, IP: a.IP.String(), Service: a.Service, Name: a.Name, Action: a.Action, Score: a.Score,
-			Reasons: append([]string{}, a.Reasons...), First: a.First, Last: a.Last, Tries: a.Tries, Code: a.Code,
+			Reasons: append([]string{}, a.Reasons...), First: a.First, Last: a.Last, Tries: a.Tries, Code: a.Code, Back: a.Back,
 		})
 	}
 	s.writeJSON(w, http.StatusOK, resp)
@@ -68,12 +68,13 @@ func (s *Server) bans(w http.ResponseWriter, r *http.Request) {
 		s.storeError(w, r, err)
 		return
 	}
-	resp := wire.Bans{Bans: make([]wire.Ban, 0, len(found))}
+	resp := wire.Bans{Trial: s.Trial, Bans: make([]wire.Ban, 0, len(found))}
 	same := store.SameUser(found)
 	for _, b := range found {
 		ban := wire.Ban{
 			IP: b.IP.String(), Range: b.Range(), Reason: b.Reason, Names: append([]string{}, b.Names...),
 			ClientIDs: len(b.ClientIDs), SameUser: append([]string{}, same[b.Range()]...), Created: b.Created,
+			BannedBy: b.By, Server: b.Server,
 		}
 		if !b.Expires.IsZero() {
 			ban.Expires = &b.Expires
@@ -105,6 +106,10 @@ func (s *Server) unban(w http.ResponseWriter, r *http.Request) {
 	if err := s.Store.RemoveBan(r.Context(), ip); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			s.writeError(w, http.StatusNotFound, ip.String()+" is not banned")
+			return
+		}
+		if errors.Is(err, store.ErrServerBan) {
+			s.writeError(w, http.StatusConflict, err.Error())
 			return
 		}
 		s.storeError(w, r, err)

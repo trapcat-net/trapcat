@@ -95,6 +95,35 @@ var migrations = []step{
 	CREATE INDEX trusted_name ON trusted (name, ip);
 	ALTER TABLE attempts ADD COLUMN code TEXT NOT NULL DEFAULT '';
 	CREATE INDEX attempts_code ON attempts (code)`),
+	// 9: who banned, bans that come from the game server itself (server = 1),
+	// and which attempts were a banned player coming back
+	stmt(`CREATE TABLE new_bans (
+		ip        TEXT NOT NULL,
+		server    INTEGER NOT NULL DEFAULT 0,
+		reason    TEXT NOT NULL DEFAULT '',
+		banned_by TEXT NOT NULL DEFAULT '',
+		created   INTEGER NOT NULL,
+		expires   INTEGER,
+		PRIMARY KEY (ip, server)
+	);
+	INSERT INTO new_bans (ip, reason, created, expires) SELECT ip, reason, created, expires FROM bans;
+	DROP TABLE bans;
+	ALTER TABLE new_bans RENAME TO bans;
+	CREATE INDEX bans_expires ON bans (expires) WHERE expires IS NOT NULL;
+	CREATE TABLE new_identities (
+		ip      TEXT NOT NULL,
+		server  INTEGER NOT NULL DEFAULT 0,
+		kind    TEXT NOT NULL,
+		value   TEXT NOT NULL,
+		expires INTEGER,
+		PRIMARY KEY (ip, server, kind, value)
+	) WITHOUT ROWID;
+	INSERT INTO new_identities (ip, kind, value, expires) SELECT ip, kind, value, expires FROM ban_identities;
+	DROP TABLE ban_identities;
+	ALTER TABLE new_identities RENAME TO ban_identities;
+	CREATE INDEX ban_identities_value ON ban_identities (kind, value);
+	CREATE INDEX ban_identities_expires ON ban_identities (expires) WHERE expires IS NOT NULL;
+	ALTER TABLE attempts ADD COLUMN back TEXT NOT NULL DEFAULT ''`),
 }
 
 // mergeIPv6Bans stores every IPv6 ban under its network. Bans in the same

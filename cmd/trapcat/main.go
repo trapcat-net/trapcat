@@ -23,7 +23,8 @@ const usage = `Trapcat: stops banned users from coming back.
 Usage:
   trapcat run          [--config FILE]   start the agent
   trapcat check-config [--config FILE]   validate a config file and exit
-  trapcat ban IP [--name NAME] [--client-id ID] [--reason TEXT] [--for DURATION]
+  trapcat back                           list banned players who came back
+  trapcat ban IP [--name NAME] [--client-id ID] [--reason TEXT] [--by ADMIN] [--for DURATION]
                                          ban a user (forever unless --for)
   trapcat unban IP                       lift a ban
   trapcat bans                           list active bans
@@ -35,6 +36,8 @@ Usage:
   trapcat untrust ID                     stop trusting a user
   trapcat explain IP [--service NAME] [--name NAME] [--client-id ID]
                                          show the score and reasons for a user
+  trapcat server-bans                    test reading the bans of your game server
+  trapcat install-script DIR             put the ready-made script into a game server's folder
   trapcat lists                          show the VPN, datacenter and Tor lists
   trapcat lists update                   download the latest lists
   trapcat watch        [--config FILE]   alert on Discord when the agent stops answering
@@ -72,6 +75,12 @@ func cli(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = cmdCheckConfig(e, args[1:])
 	case "run":
 		err = cmdRun(ctx, e, args[1:])
+	case "back":
+		err = cmdBack(ctx, e, args[1:])
+	case "server-bans":
+		err = cmdServerBans(ctx, e, args[1:])
+	case "install-script":
+		err = cmdInstallScript(e, args[1:])
 	case "ban":
 		err = cmdBan(ctx, e, args[1:])
 	case "unban":
@@ -164,6 +173,9 @@ func cmdCheckConfig(e env, args []string) error {
 		return err
 	}
 	fmt.Fprintf(e.stdout, "config OK: %d service(s) protected\n", len(cfg.Protect))
+	if cfg.Actions.Trial {
+		fmt.Fprintln(e.stdout, "trial mode is on: trapcat only reports and lets everybody in")
+	}
 	return nil
 }
 

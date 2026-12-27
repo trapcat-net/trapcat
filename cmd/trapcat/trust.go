@@ -46,6 +46,13 @@ func ownBan(ctx context.Context, s store.Store, id identity.ClientID) (store.Ban
 	return b, err == nil, err
 }
 
+func howToUnban(b store.Ban) string {
+	if b.Server {
+		return "unban " + b.IP.String() + " on your server"
+	}
+	return "trapcat unban " + b.IP.String()
+}
+
 func cmdAppeal(ctx context.Context, e env, args []string) error {
 	fs, path := flags(e, "appeal")
 	fs.Usage = usageOf(e, fs, "Usage: trapcat appeal [--config FILE] CODE",
@@ -81,12 +88,16 @@ func cmdAppeal(ctx context.Context, e env, args []string) error {
 	if err := w.Flush(); err != nil {
 		return err
 	}
+	if a.Back != nil {
+		fmt.Fprintln(e.stdout)
+		printReport(e, *a.Back, time.Now())
+	}
 	fmt.Fprintln(e.stdout, "\nReasons:")
 	for _, r := range a.Reasons {
 		fmt.Fprintf(e.stdout, "  %s\n", safe(r))
 	}
 	if banned {
-		fmt.Fprintf(e.stdout, "\nThis user is banned themselves. To let them in: trapcat unban %s\n", ban.IP)
+		fmt.Fprintf(e.stdout, "\nThis user is banned themselves. To let them in: %s\n", howToUnban(ban))
 	} else {
 		fmt.Fprintf(e.stdout, "\nTo let them in from now on: trapcat trust %s\n", a.Code)
 	}
@@ -145,7 +156,7 @@ func cmdTrust(ctx context.Context, e env, args []string) error {
 		return err
 	}
 	if banned {
-		return fmt.Errorf("this user is banned themselves; to let them in: trapcat unban %s", ban.IP)
+		return fmt.Errorf("this user is banned themselves; to let them in: %s", howToUnban(ban))
 	}
 	if err := s.AddTrusted(ctx, t); err != nil {
 		if errors.Is(err, store.ErrNotIdentified) {

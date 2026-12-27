@@ -4,7 +4,7 @@ LDFLAGS := -s -w \
 	-X github.com/trapcat-net/trapcat/internal/version.Commit=$(COMMIT) \
 	-X github.com/trapcat-net/trapcat/internal/version.Build=$(BUILD)
 
-.PHONY: build test fmt vet lint run clean
+.PHONY: build test fmt vet lint run clean pawn
 
 build:
 	go build -ldflags "$(LDFLAGS)" -o bin/ ./cmd/...
@@ -23,6 +23,12 @@ lint:
 
 run: build
 	./bin/trapcat run --config configs/trapcat.example.yaml
+
+# Compiles the script for game servers. Needs the Pawn compiler 3.10.
+PAWNCC ?= pawncc
+pawn:
+	$(PAWNCC) plugins/pawn/filterscript/trapcat.pwn -iplugins/pawn -iplugins/pawn/filterscript/test-include \
+		'-;+' '-(+' -d0 -oplugins/pawn/filterscript/trapcat.amx
 
 clean:
 	rm -rf bin

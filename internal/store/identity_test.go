@@ -48,7 +48,7 @@ func TestBanIdentities(t *testing.T) {
 		}
 
 		names, err := s.BannedNames(ctx)
-		if err != nil || len(names) != 2 || names[1] != (BannedName{Name: "Tom", IP: ip1, Reason: "again"}) {
+		if err != nil || len(names) != 2 || names[1] != (BannedName{Name: "Tom", IP: ip1, Reason: "again", Created: names[1].Created}) || names[1].Created.IsZero() {
 			t.Fatalf("got %+v %v", names, err)
 		}
 	})

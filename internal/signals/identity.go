@@ -85,7 +85,8 @@ func (c *Identity) clientID(ctx context.Context, raw string) ([]Signal, error) {
 	}
 	return []Signal{{
 		Name: BannedClientID, Weight: ClientIDWeight,
-		Reason: "client ID belongs to a banned user, " + describeBan(ban.IP, ban.Reason),
+		Reason:   "client ID belongs to a banned user, " + describeBan(ban.IP, ban.Reason),
+		Evidence: "same account", Ban: &Match{Ban: ban},
 	}}, nil
 }
 
@@ -112,16 +113,21 @@ func (c *Identity) name(ctx context.Context, ev event.Event) ([]Signal, error) {
 		}
 	}
 	where := describeBan(found.IP, found.Reason)
+	match := &Match{Name: found.Name, Ban: store.Ban{
+		IP: found.IP, Reason: found.Reason, By: found.By, Created: found.Created, Expires: found.Expires, Names: []string{found.Name},
+	}}
 	switch {
 	case best == identity.Same:
 		return []Signal{{
 			Name: "banned_name", Weight: SameNameWeight,
-			Reason: fmt.Sprintf("name %q is the same as banned user %q, %s", raw, found.Name, where),
+			Reason:   fmt.Sprintf("name %q is the same as banned user %q, %s", raw, found.Name, where),
+			Evidence: "same name", Ban: match,
 		}}, nil
 	case best == identity.Similar && c.similar:
 		return []Signal{{
 			Name: "similar_name", Weight: SimilarNameWeight,
-			Reason: fmt.Sprintf("name %q is similar to banned user %q, %s", raw, found.Name, where),
+			Reason:   fmt.Sprintf("name %q is similar to banned user %q, %s", raw, found.Name, where),
+			Evidence: "similar name", Ban: match,
 		}}, nil
 	}
 	return nil, nil

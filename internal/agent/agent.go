@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/trapcat-net/trapcat/internal/identity"
 	"github.com/trapcat-net/trapcat/internal/notify"
 	"github.com/trapcat-net/trapcat/internal/score"
+	"github.com/trapcat-net/trapcat/internal/serverbans"
 	"github.com/trapcat-net/trapcat/internal/signals"
 	"github.com/trapcat-net/trapcat/internal/store"
 )
@@ -45,7 +47,13 @@ type Agent struct {
 	// is new. Zero remembers nobody.
 	KeepSeen time.Duration
 
-	lists []*watchedList // downloaded lists, reloaded when their files change
+	// Trial only reports whom trapcat would block, and lets everybody in.
+	Trial bool
+	// ServerBans follows the game server's own bans, or is nil.
+	ServerBans *serverbans.Follower
+
+	networks networks       // who owns an address, for reports
+	lists    []*watchedList // downloaded lists, reloaded when their files change
 }
 
 // New builds an agent from the configuration and opens its database.
@@ -64,6 +72,8 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 		banList.Weight = signals.BannedIPBlockWeight
 	}
 	lists, watched := loadLists(cfg.Detection, log)
+	providers, watchedProviders := loadProviders(cfg, log)
+	watched = append(watched, watchedProviders...)
 	a := &Agent{
 		Services:   cfg.Protect,
 		Store:      st,
@@ -77,15 +87,18 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 
 		KeepAttempts: time.Duration(cfg.Storage.KeepAttemptsDays) * 24 * time.Hour,
 		KeepSeen:     time.Duration(cfg.Storage.KeepSeenDays) * 24 * time.Hour,
+		Trial:        cfg.Actions.Trial,
+		networks:     networks{provider: providers, lists: lists},
 		lists:        watched,
+	}
+	if cfg.ServerBans.Enabled() {
+		a.ServerBans = serverbans.New(cfg.ServerBans, st, log)
 	}
 	for _, l := range lists {
 		a.Collectors = append(a.Collectors, l)
 	}
 	if a.KeepSeen > 0 {
-		c, watched := newcomer(cfg, st, lists, log)
-		a.Collectors = append(a.Collectors, c)
-		a.lists = append(a.lists, watched...)
+		a.Collectors = append(a.Collectors, signals.Newcomer{Store: st, Provider: providers, Listed: a.networks.listed})
 	}
 	return a, nil
 }
@@ -113,7 +126,11 @@ func (a *Agent) evaluate(ctx context.Context, ev event.Event) (score.Decision, *
 			return score.Decision{}, nil, ctxErr
 		}
 		if errors.Is(err, signals.ErrBans) {
-			return a.Scorer.Score(sigs), nil, err
+			d := a.Scorer.Score(sigs)
+			if a.Trial {
+				d.Action = score.Allow // the error decides, and nobody is refused
+			}
+			return d, nil, err
 		}
 		a.Log.WarnContext(ctx, "some signals could not be collected", "ip", ev.IP, "err", err)
 	}
@@ -121,7 +138,14 @@ func (a *Agent) evaluate(ctx context.Context, ev event.Event) (score.Decision, *
 	if trusted != nil && len(sigs) > 0 {
 		sigs = []signals.Signal{{Name: "trusted", Reason: "trusted by an admin, so nothing else counts"}}
 	}
-	return a.Scorer.Score(sigs), trusted, nil
+	d := a.Scorer.Score(sigs)
+	if a.Trial && d.Action == score.Block {
+		d.Action, d.Trial = score.Flag, true
+	}
+	if d.Action != score.Allow {
+		d.Back = a.report(ev, sigs)
+	}
+	return d, trusted, nil
 }
 
 // trusted returns the entry if an admin trusts the user, or nil. A ban on
@@ -172,14 +196,12 @@ func (a *Agent) Handle(ctx context.Context, ev event.Event) (score.Decision, err
 			d.Code = code
 		}
 	}
+	a.log(ctx, ev, d)
 	switch d.Action {
 	case score.Allow:
-		a.Log.DebugContext(ctx, "allow", "ip", ev.IP, "service", ev.Service, "score", d.Score)
 		return d, nil
 	case score.Flag:
-		a.Log.InfoContext(ctx, "flagged", "ip", ev.IP, "service", ev.Service, "score", d.Score, "reasons", d.Reasons())
 	case score.Block:
-		a.Log.WarnContext(ctx, "blocking", "ip", ev.IP, "service", ev.Service, "score", d.Score, "reasons", d.Reasons())
 		if err := a.Enforcer.Block(ctx, ev, d); err != nil {
 			return d, fmt.Errorf("block %s: %w", ev.IP, err)
 		}
@@ -188,6 +210,32 @@ func (a *Agent) Handle(ctx context.Context, ev event.Event) (score.Decision, err
 		a.Log.WarnContext(ctx, "notification failed", "ip", ev.IP, "err", err)
 	}
 	return d, nil
+}
+
+// log writes the decision to the log.
+func (a *Agent) log(ctx context.Context, ev event.Event, d score.Decision) {
+	what, level := "allow", slog.LevelDebug
+	switch {
+	case d.Trial:
+		what, level = "would block, but let in because of trial mode", slog.LevelWarn
+	case d.Action == score.Flag:
+		what, level = "flagged", slog.LevelInfo
+	case d.Action == score.Block:
+		what, level = "blocking", slog.LevelWarn
+	}
+	if r := d.Back; r != nil {
+		result := "let in"
+		if d.Action == score.Block {
+			result = "blocked"
+		} else if d.Trial {
+			result = "let in because of trial mode"
+		}
+		a.Log.WarnContext(ctx, r.Title(), "old_ip", r.Old.String(), "new_ip", r.New.String(),
+			"banned", r.Ban(time.Now()), "evidence", strings.Join(r.Evidence, ", "),
+			"result", result, "service", ev.Service, "score", d.Score)
+		return
+	}
+	a.Log.Log(ctx, level, what, "ip", ev.IP, "service", ev.Service, "score", d.Score, "reasons", d.Reasons())
 }
 
 // Run starts the agent, serves the API if it is enabled, and blocks
@@ -207,13 +255,22 @@ func (a *Agent) Run(ctx context.Context) error {
 		"collectors", names, "enforcer", a.Enforcer.Name(),
 		"flag_above", a.Scorer.FlagAbove, "block_above", a.Scorer.BlockAbove)
 
+	if a.Trial {
+		a.Log.Warn("trial mode: trapcat only reports and lets everybody in; set actions.trial to false to block")
+	}
+
 	var wg sync.WaitGroup
+	if a.ServerBans != nil {
+		wg.Go(func() { a.ServerBans.Run(ctx) })
+	} else if err := a.forgetServerBans(ctx); err != nil {
+		a.Log.Warn("could not remove the old bans from the server", "err", err)
+	}
 	if a.API.Enabled() {
 		ln, err := a.listenAPI(ctx)
 		if err != nil {
 			return errors.Join(err, a.Close())
 		}
-		srv := &api.Server{Judge: a, Store: a.Store, Services: a.Services, Token: a.API.Token, Log: a.Log}
+		srv := &api.Server{Judge: a, Store: a.Store, Services: a.Services, Token: a.API.Token, Trial: a.Trial, Log: a.Log}
 		wg.Go(func() {
 			if err := srv.Serve(ctx, ln); err != nil {
 				cancel(fmt.Errorf("api: %w", err))
@@ -257,6 +314,16 @@ func (a *Agent) Run(ctx context.Context) error {
 		return err
 	}
 	return nil
+}
+
+// forgetServerBans removes bans that were read from the game server before
+// server_bans was taken out of the config. Nobody would lift them otherwise.
+func (a *Agent) forgetServerBans(ctx context.Context) error {
+	bans, err := a.Store.Bans(ctx)
+	if err != nil || !slices.ContainsFunc(bans, func(b store.Ban) bool { return b.Server }) {
+		return err
+	}
+	return a.Store.SetServerBans(ctx, nil)
 }
 
 func (a *Agent) listenAPI(ctx context.Context) (net.Listener, error) {

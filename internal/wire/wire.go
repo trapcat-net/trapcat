@@ -1,7 +1,11 @@
 // Package wire holds the JSON types that the API and its clients share.
 package wire
 
-import "time"
+import (
+	"time"
+
+	"github.com/trapcat-net/trapcat/internal/back"
+)
 
 // Attempt is a user who was flagged or blocked.
 type Attempt struct {
@@ -9,13 +13,15 @@ type Attempt struct {
 	IP      string    `json:"ip"`
 	Service string    `json:"service"`
 	Name    string    `json:"name"`   // may be empty
-	Action  string    `json:"action"` // flag or block, of the last try
+	Action  string    `json:"action"` // flag, block or trial, of the last try
 	Score   int       `json:"score"`
 	Reasons []string  `json:"reasons"`
 	First   time.Time `json:"first"`
 	Last    time.Time `json:"last"`
 	Tries   int       `json:"tries"`
 	Code    string    `json:"code"` // for appeals
+
+	Back *back.Report `json:"back,omitempty"` // set if the last try was a banned player coming back
 }
 
 // Attempts is the answer to GET /v1/attempts.
@@ -33,11 +39,14 @@ type Ban struct {
 	SameUser  []string   `json:"same_user"`  // other bans of the same person, by client ID
 	Created   time.Time  `json:"created"`
 	Expires   *time.Time `json:"expires"` // null means never
+	BannedBy  string     `json:"banned_by"`
+	Server    bool       `json:"server"` // made with the game server's own ban system, and only lifted there
 }
 
 // Bans is the answer to GET /v1/bans.
 type Bans struct {
-	Bans []Ban `json:"bans"`
+	Trial bool  `json:"trial,omitempty"` // trapcat is in trial mode: nobody should be refused
+	Bans  []Ban `json:"bans"`
 }
 
 // BanRequest is the body of POST /v1/bans. Give either IP or AttemptID.
@@ -45,6 +54,7 @@ type BanRequest struct {
 	IP              string            `json:"ip,omitempty"`
 	AttemptID       int64             `json:"attempt_id,omitempty"` // ban the user of this attempt
 	Reason          string            `json:"reason,omitempty"`
+	BannedBy        string            `json:"banned_by,omitempty"`        // the admin, shown to other admins
 	DurationSeconds int64             `json:"duration_seconds,omitempty"` // 0 means forever
 	Identifiers     map[string]string `json:"identifiers,omitempty"`
 }

@@ -69,13 +69,21 @@ func formatExpiry(b store.Ban) string {
 	return b.Expires.UTC().Format("2006-01-02 15:04 UTC")
 }
 
+func formatCreated(b store.Ban) string {
+	if b.Created.Unix() <= 0 {
+		return "unknown"
+	}
+	return b.Created.UTC().Format(dateFormat)
+}
+
 func cmdBan(ctx context.Context, e env, args []string) error {
 	fs, path := flags(e, "ban")
 	reason := fs.String("reason", "", "why the user is banned")
+	by := fs.String("by", "", "the admin who bans, shown to other admins")
 	forDur := fs.String("for", "", "ban duration, e.g. 12h or 7d (default: forever)")
 	who := addIdentityFlags(fs)
 	fs.Usage = func() {
-		fmt.Fprintln(e.stderr, "Usage: trapcat ban [--name NAME] [--client-id ID] [--reason TEXT] [--for DURATION] [--config FILE] IP")
+		fmt.Fprintln(e.stderr, "Usage: trapcat ban [--name NAME] [--client-id ID] [--reason TEXT] [--by ADMIN] [--for DURATION] [--config FILE] IP")
 		fmt.Fprintln(e.stderr, "With a name or client ID, the user is also recognized on another IP.")
 		fs.PrintDefaults()
 	}
@@ -91,7 +99,7 @@ func cmdBan(ctx context.Context, e env, args []string) error {
 	if err != nil {
 		return err
 	}
-	b := store.Ban{IP: ip, Reason: *reason, Created: time.Now()}
+	b := store.Ban{IP: ip, Reason: *reason, By: *by, Created: time.Now()}
 	if d > 0 {
 		b.Expires = b.Created.Add(d)
 	}
@@ -147,9 +155,15 @@ func cmdUnban(ctx context.Context, e env, args []string) error {
 		if errors.Is(err, store.ErrNotFound) {
 			return fmt.Errorf("%s is not banned", ip)
 		}
+		if errors.Is(err, store.ErrServerBan) {
+			return fmt.Errorf("%s: %w", ip, err)
+		}
 		return err
 	}
 	fmt.Fprintf(e.stdout, "unbanned %s\n", identity.NetworkString(ip))
+	if b, err := s.Ban(ctx, ip); err == nil && b.Server {
+		fmt.Fprintln(e.stdout, "This IP is also banned on your server. Unban it there too.")
+	}
 	if others := store.SameUser(bans)[identity.NetworkString(ip)]; len(others) > 0 {
 		fmt.Fprintf(e.stdout, "The same user is still banned on: %s\n", strings.Join(others, ", "))
 	}
@@ -181,10 +195,14 @@ func cmdBans(ctx context.Context, e env, args []string) error {
 		return nil
 	}
 	w := tabwriter.NewWriter(e.stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "IP\tNAMES\tCLIENT IDS\tBANNED\tEXPIRES\tREASON")
+	fmt.Fprintln(w, "IP\tNAMES\tCLIENT IDS\tBANNED\tBY\tEXPIRES\tFROM\tREASON")
 	for _, b := range bans {
-		fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%s\t%s\n", b.Range(), safe(strings.Join(b.Names, ", ")), len(b.ClientIDs),
-			b.Created.UTC().Format("2006-01-02 15:04 UTC"), formatExpiry(b), safe(b.Reason))
+		from := "Trapcat"
+		if b.Server {
+			from = "server"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\n", b.Range(), safe(strings.Join(b.Names, ", ")), len(b.ClientIDs),
+			formatCreated(b), safe(b.By), formatExpiry(b), from, safe(b.Reason))
 	}
 	if err := w.Flush(); err != nil {
 		return err

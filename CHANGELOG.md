@@ -2,6 +2,32 @@
 
 Each release is a numbered build, from Build 1 on. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 14 · Paw
+
+Keep your own `/ban` command. Trapcat reads your server's bans and tells you when a banned player is back.
+
+### Features
+
+- **Banned player is back:** one clear message with who it is, the old and the new IP with internet provider and country, who banned them and why, and the evidence. It is in the new tab **Came Back** in the admin window, on Discord, in `trapcat back` and in the log. It only appears when the evidence is strong
+- **Bans from your game server:** Trapcat reads the bans that the server makes with its own ban system, from a MySQL or MariaDB database or from the server's ban file. It only reads, and notices when you unban somebody. `trapcat server-bans` tests the settings. See [docs/server-bans.md](https://github.com/trapcat-net/trapcat/blob/main/docs/server-bans.md)
+- **Ready-made filterscript** for servers scripted in Pawn: `trapcat install-script DIR` copies it into the server's folder with its settings. Your gamemode does not change, except for one optional line that tells Trapcat the account after a login. See [plugins/pawn](https://github.com/trapcat-net/trapcat/tree/main/plugins/pawn)
+- **Trial mode:** with `actions.trial: true` Trapcat only reports whom it would block, and lets everybody in. Good for trying it out on a busy server
+- `COMMANDS.txt` lists all commands on one page
+- Bans show who made them: `trapcat ban --by`, `banned_by` in the API, and the new last argument of `Trapcat_Ban`
+
+### Changes
+
+- Names of internet providers no longer start with the short handle of the network
+- The table of internet providers is now also used, and downloaded, with `storage.keep_seen_days: 0`. Turn it off with `detection.providers_url: ""`
+- `trapcat.inc` compiles without a warning on version 3.10.10 of the compiler
+- `GET /v1/bans` can list an IP twice, once for a ban from Trapcat and once for one from the server. The new field `server` tells them apart
+
+### Notes
+
+- The country is where the provider's address is registered. That can differ from where the player is, and it is never used as evidence
+- The systemd service may now read, but not change, files below `/home`, for the ban file of a game server. Copy the new `trapcat.service` if you use one
+- After this update the database cannot be opened by Build 13 or older. To go back, use the backup that Trapcat makes when it first starts with this build
+
 ## Build 13 · Paw
 
 For players who are blocked by mistake.

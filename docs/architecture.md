@@ -87,6 +87,28 @@ Each attempt has a random appeal code of six characters. A blocked user is told 
 and an admin finds the attempt with it. It holds no information itself, and only works as
 long as the attempt is kept.
 
+## A banned player is back
+
+A `Signal` can point to a ban. `signals.FindReturned` takes the signals that point to the same
+person, adds those that say nothing about who it is (at most 30 points each, so a VPN that an admin
+gave 90 points does not turn strangers into banned players), and counts a shared IP as 60 even
+with `detection.banned_ip_blocks`. More than 80 is strong evidence. At least one of them must be the
+account, the name or the IP itself; the time of joining or the provider is not enough. The agent
+then adds provider and country of both addresses and stores the result with the attempt, as a
+`back.Report`. The window, Discord, the terminal and the log all show that same report.
+
+## Bans from the game server
+
+`internal/serverbans` reads the bans that a server makes with its own ban system, from a MySQL
+query or a ban file (see [server-bans.md](server-bans.md)). They are stored next to trapcat's own bans with
+`server = 1`, always as a whole: what is no longer there was lifted. MySQL is read in a
+read-only transaction. Reading fails closed: after an error the last copy stays.
+
+## Trial mode
+
+With `actions.trial`, `Agent.Handle` turns every `block` into a `flag` that is marked as trial,
+and `/v1/simple/bans` is empty so that services do not refuse anybody from their copy either.
+
 ## Trusted users
 
 An admin can vouch for a user, typically after an appeal. All signals of that user are then
@@ -193,7 +215,9 @@ first and last visit, and no IP or name. A hash is deleted
 most a million are kept.
 
 Providers come from the public-domain table of [iptoasn.com](https://iptoasn.com),
-which `trapcat lists update` downloads (about 11 MB) next to the IP lists.
+which `trapcat lists update` downloads (about 11 MB) next to the IP lists. The country in it
+is where a network is registered. That is not always where it is used: providers in Kosovo, for
+example, are registered under Albania.
 
 ## IP lists
 
@@ -217,6 +241,7 @@ cmd/trapcat/        CLI entry point
 cmd/trapcat-gui/    admin window (Tk, no C compiler needed)
 internal/agent/     the pipeline
 internal/api/       local HTTP API
+internal/back/      the report about a banned player who came back
 internal/client/    client for the API, used by the admin window
 internal/config/    configuration loading and validation
 internal/enforce/   enforcers (log-only; nftables planned)
@@ -226,12 +251,13 @@ internal/identity/  name comparison and client ID hashing
 internal/iplist/    IP range sets, list files and downloads
 internal/notify/    notifiers
 internal/score/     scoring and decisions
+internal/serverbans/  bans from the game server's own database or ban file
 internal/signals/   Signal type, Collector interface, ban-list, identity and IP-list collectors
 internal/store/     Store interface, SQLite and in-memory stores, schema migrations
 internal/version/   build information
 internal/watch/     alerts when the agent stops answering
 internal/wire/      JSON types shared by the API and its client
-plugins/pawn/       include for game servers scripted in Pawn
+plugins/pawn/       include and filterscript for game servers scripted in Pawn
 ```
 
 ## Releases

@@ -29,6 +29,8 @@ type Config struct {
 	API       API       `yaml:"api"`
 	Honeypot  Honeypot  `yaml:"honeypot"`
 
+	ServerBans ServerBans `yaml:"server_bans"`
+
 	// Unknown lists settings in the file that trapcat does not know,
 	// usually typing mistakes. They have no effect.
 	Unknown []string `yaml:"-"`
@@ -94,6 +96,7 @@ type Scoring struct {
 
 // Actions decides what trapcat does when it blocks or flags someone.
 type Actions struct {
+	Trial    bool   `yaml:"trial"`    // only report whom trapcat would block, and let everybody in
 	Firewall string `yaml:"firewall"` // "nftables" or "none"
 	Notify   Notify `yaml:"notify"`
 }
@@ -133,7 +136,7 @@ const MinKeepSeenDays = 30
 
 // UseProviders reports whether the table of internet providers is needed.
 func (c Config) UseProviders() bool {
-	return c.Storage.KeepSeenDays > 0 && c.Detection.ProvidersURL != ""
+	return c.Detection.ProvidersURL != ""
 }
 
 // Honeypot is a decoy port. Anyone who connects to it is recorded and,
@@ -223,7 +226,10 @@ func Default() Config {
 		Scoring:  Scoring{FlagAbove: 50, BlockAbove: 80},
 		Actions:  Actions{Firewall: "none"},
 		Honeypot: Honeypot{Ban: true, BanDays: 7},
-		Storage:  Storage{Path: "/var/lib/trapcat/trapcat.db", KeepAttemptsDays: 30, KeepSeenDays: 180},
+
+		ServerBans: ServerBans{EverySeconds: 5, MySQL: MySQL{Address: "127.0.0.1:3306"}},
+
+		Storage: Storage{Path: "/var/lib/trapcat/trapcat.db", KeepAttemptsDays: 30, KeepSeenDays: 180},
 	}
 }
 
@@ -324,6 +330,7 @@ func (c Config) Validate() error {
 	errs = append(errs, c.Actions.Notify.validate()...)
 	errs = append(errs, c.API.validate()...)
 	errs = append(errs, c.Honeypot.validate()...)
+	errs = append(errs, c.ServerBans.validate()...)
 	return errors.Join(errs...)
 }
 

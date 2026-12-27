@@ -22,6 +22,10 @@ const (
 	SameProviderWeight = 25
 )
 
+// SameProvider is the evidence that a user has the internet provider of a
+// banned one.
+const SameProvider = "same provider"
+
 const (
 	// newFor is how long after the first visit a user counts as new, so
 	// connecting a second time does not clear the suspicion.
@@ -82,7 +86,7 @@ func (c Newcomer) Collect(ctx context.Context, ev event.Event) ([]Signal, error)
 		return nil, nil
 	}
 
-	sigs := []Signal{{Name: "new_user", Weight: NewUserWeight, Reason: "client ID was never seen before today"}}
+	sigs := []Signal{{Name: "new_user", Weight: NewUserWeight, Reason: "client ID was never seen before today", Evidence: "new account"}}
 	bans, err := c.Store.UserBansSince(ctx, first.Add(-providerWindow))
 	if err != nil {
 		return sigs, err
@@ -110,7 +114,8 @@ func joinedAfter(first time.Time, bans []store.Ban) (Signal, bool) {
 	}
 	return Signal{
 		Name: "joined_after_ban", Weight: AfterBanWeight,
-		Reason: fmt.Sprintf("first seen %d min after the %s", int(gap.Minutes()), describeBan(last.IP, last.Reason)),
+		Reason:   fmt.Sprintf("first seen %d min after the %s", int(gap.Minutes()), describeBan(last.IP, last.Reason)),
+		Evidence: "joined right after the ban", Ban: &Match{Ban: last},
 	}, true
 }
 
@@ -132,6 +137,7 @@ func (c Newcomer) sameProvider(ip netip.Addr, first time.Time, bans []store.Ban)
 				Name: "same_provider", Weight: SameProviderWeight,
 				Reason: fmt.Sprintf("new user on the same internet provider (%s, AS%d) as a recent %s",
 					mine.Name, mine.ASN, describeBan(b.IP, b.Reason)),
+				Evidence: SameProvider, Ban: &Match{Ban: b},
 			}, true
 		}
 	}

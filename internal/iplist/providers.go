@@ -15,6 +15,9 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"golang.org/x/text/language"
+	"golang.org/x/text/language/display"
 )
 
 // maxProvidersSize limits the unpacked provider table, so a small
@@ -24,8 +27,9 @@ const maxProvidersSize = 256 << 20 // 256 MiB
 // Provider is the network operator that an address belongs to, such as a
 // home internet provider.
 type Provider struct {
-	ASN  uint32 // autonomous system number, the operator's identity
-	Name string
+	ASN     uint32 // autonomous system number, the operator's identity
+	Name    string
+	Country string // two letters, where the address is registered; may be empty
 }
 
 // Providers knows which provider an address belongs to. It is immutable
@@ -38,8 +42,9 @@ type Providers struct {
 // providerStart says that addresses from lo on, up to the next entry,
 // belong to asn. 0 means nobody.
 type providerStart struct {
-	lo  [16]byte
-	asn uint32
+	lo      [16]byte
+	asn     uint32
+	country [2]byte // zero if unknown
 }
 
 // ParseProviders reads tab-separated lines of first address, last
@@ -74,10 +79,10 @@ func ParseProviders(r io.Reader) (*Providers, Stats, error) {
 		}
 		if !end.IsValid() || end.Next() != lo {
 			if end.IsValid() {
-				*list = appendStart(*list, end.Next(), 0) // the gap belongs to nobody
+				*list = appendStart(*list, end.Next(), 0, "") // the gap belongs to nobody
 			}
 		}
-		*list = appendStart(*list, lo, asn)
+		*list = appendStart(*list, lo, asn, f[3])
 		*end = hi
 		st.Entries++
 		if _, ok := p.names[asn]; !ok && asn != 0 {
@@ -92,7 +97,7 @@ func ParseProviders(r io.Reader) (*Providers, Stats, error) {
 		end  netip.Addr
 	}{{&p.v4, end4}, {&p.v6, end6}} {
 		if next := l.end.Next(); next.IsValid() {
-			*l.list = appendStart(*l.list, next, 0)
+			*l.list = appendStart(*l.list, next, 0, "")
 		}
 		*l.list = slices.Clip(*l.list)
 	}
@@ -101,15 +106,24 @@ func ParseProviders(r io.Reader) (*Providers, Stats, error) {
 }
 
 // appendStart adds an entry unless the previous one says the same.
-func appendStart(s []providerStart, lo netip.Addr, asn uint32) []providerStart {
-	if len(s) > 0 && s[len(s)-1].asn == asn {
+func appendStart(s []providerStart, lo netip.Addr, asn uint32, country string) []providerStart {
+	next := providerStart{lo: lo.As16(), asn: asn}
+	if asn != 0 && len(country) == 2 { // "None" and "Unknown" also occur
+		next.country = [2]byte{country[0], country[1]}
+	}
+	if n := len(s); n > 0 && s[n-1].asn == next.asn && s[n-1].country == next.country {
 		return s
 	}
-	return append(s, providerStart{lo: lo.As16(), asn: asn})
+	return append(s, next)
 }
 
-// cleanName makes a downloaded name safe to show to admins.
+// cleanName makes a downloaded name safe to show to admins, and leaves out
+// the short handle in front of it: "HOMENET-AS Home Net" and
+// "HOMENET-AS - Home Net" become "Home Net".
 func cleanName(s string) string {
+	if _, name, _ := strings.Cut(s, " "); strings.Trim(name, "- ") != "" {
+		s = strings.TrimSpace(strings.TrimPrefix(name, "- "))
+	}
 	s = strings.Map(func(r rune) rune {
 		if !unicode.IsPrint(r) {
 			return -1
@@ -142,7 +156,22 @@ func (p *Providers) Lookup(ip netip.Addr) (Provider, bool) {
 	if i < 0 || list[i].asn == 0 {
 		return Provider{}, false
 	}
-	return Provider{ASN: list[i].asn, Name: p.names[list[i].asn]}, true
+	at := list[i]
+	out := Provider{ASN: at.asn, Name: p.names[at.asn]}
+	if at.country != [2]byte{} {
+		out.Country = string(at.country[:])
+	}
+	return out, true
+}
+
+// CountryName returns the English name of a two-letter country code, or ""
+// if there is none.
+func CountryName(code string) string {
+	region, err := language.ParseRegion(code)
+	if err != nil || !region.IsCountry() {
+		return ""
+	}
+	return display.English.Regions().Name(region)
 }
 
 // Len returns the number of address ranges.

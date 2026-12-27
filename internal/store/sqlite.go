@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/trapcat-net/trapcat/internal/identity"
@@ -21,6 +22,9 @@ type SQLite struct {
 	db    *sql.DB // for writing
 	reads *sql.DB // never waits for db, so a flood of writes does not slow down decisions
 	now   func() time.Time
+
+	serverMu   sync.Mutex
+	serverBans map[netip.Addr]string // what SetServerBans saved last, by IP; nil if unknown
 }
 
 // maxReaders is how many queries can read at the same time.
@@ -110,30 +114,51 @@ func (s *SQLite) AddBan(ctx context.Context, b Ban) error {
 		}
 	}
 
-	ip := key(b.IP).String()
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO bans (ip, reason, created, expires) VALUES (?, ?, ?, ?)
-		 ON CONFLICT (ip) DO UPDATE SET reason = excluded.reason, created = excluded.created, `+laterEnd,
-		ip, b.Reason, b.Created.UnixNano(), toUnix(b.Expires)); err != nil {
+	b.Server = false
+	if err := saveBan(ctx, tx, b); err != nil {
 		return err
 	}
+	ip := key(b.IP).String()
 	for _, n := range b.Names {
-		if err := addIdentity(ctx, tx, ip, kindName, n, b.Expires); err != nil {
-			return err
-		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM trusted WHERE name = ? AND ip = ?`, n, ip); err != nil {
 			return err
 		}
 	}
 	for _, id := range b.ClientIDs {
-		if err := addIdentity(ctx, tx, ip, kindClientID, string(id), b.Expires); err != nil {
-			return err
-		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM trusted WHERE client_id = ?`, string(id)); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
+}
+
+// saveBan adds b to the ban on the same IP, or makes a new one.
+func saveBan(ctx context.Context, tx *sql.Tx, b Ban) error {
+	ip := key(b.IP).String()
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO bans (ip, server, reason, banned_by, created, expires) VALUES (?, ?, ?, ?, ?, ?)
+		 ON CONFLICT (ip, server) DO UPDATE SET reason = excluded.reason, banned_by = excluded.banned_by, created = excluded.created, `+laterEnd,
+		ip, b.Server, b.Reason, b.By, b.Created.UnixNano(), toUnix(b.Expires)); err != nil {
+		return err
+	}
+	add := func(kind, value string) error {
+		_, err := tx.ExecContext(ctx,
+			`INSERT INTO ban_identities (ip, server, kind, value, expires) VALUES (?, ?, ?, ?, ?)
+			 ON CONFLICT (ip, server, kind, value) DO UPDATE SET `+laterEnd,
+			ip, b.Server, kind, value, toUnix(b.Expires))
+		return err
+	}
+	for _, n := range b.Names {
+		if err := add(kindName, n); err != nil {
+			return err
+		}
+	}
+	for _, id := range b.ClientIDs {
+		if err := add(kindClientID, string(id)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // laterEnd keeps the later end in an upsert. In SQLite, max() of a NULL is
@@ -154,20 +179,13 @@ const (
 	kindClientID = "client_id"
 )
 
-func addIdentity(ctx context.Context, tx *sql.Tx, ip, kind, value string, expires time.Time) error {
-	_, err := tx.ExecContext(ctx,
-		`INSERT INTO ban_identities (ip, kind, value, expires) VALUES (?, ?, ?, ?) ON CONFLICT (ip, kind, value) DO UPDATE SET `+laterEnd,
-		ip, kind, value, toUnix(expires))
-	return err
-}
-
 func (s *SQLite) RemoveBan(ctx context.Context, ip netip.Addr) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	res, err := tx.ExecContext(ctx, `DELETE FROM bans WHERE ip = ?`, key(ip).String())
+	res, err := tx.ExecContext(ctx, `DELETE FROM bans WHERE ip = ? AND server = 0`, key(ip).String())
 	if err != nil {
 		return err
 	}
@@ -184,12 +202,21 @@ func (s *SQLite) RemoveBan(ctx context.Context, ip netip.Addr) error {
 		return err
 	}
 	if n+trapped == 0 {
+		// Reading here and not from s.reads sees what this transaction sees.
+		var server int
+		err := tx.QueryRowContext(ctx, `SELECT count(*) FROM bans WHERE ip = ? AND `+unexpired, key(ip).String(), s.now().UnixNano()).Scan(&server)
+		if err == nil && server > 0 {
+			return ErrServerBan
+		}
+		if err != nil {
+			return err
+		}
 		return ErrNotFound
 	}
 	if _, err := tx.ExecContext(ctx, bumpRevision); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM ban_identities WHERE ip = ?`, key(ip).String()); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM ban_identities WHERE ip = ? AND server = 0`, key(ip).String()); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -199,18 +226,18 @@ func (s *SQLite) RemoveBan(ctx context.Context, ip netip.Addr) error {
 const unexpired = `(expires IS NULL OR expires > ?)`
 
 // banQuery selects active bans. Its first argument is the current time.
-const banQuery = `SELECT ip, reason, created, expires FROM bans WHERE ` + unexpired
+const banQuery = `SELECT ip, server, reason, banned_by, created, expires FROM bans WHERE ` + unexpired
 
 // identityQuery selects names and client IDs that are still banned. Its
 // first argument is the current time.
-const identityQuery = `SELECT ip, kind, value FROM ban_identities WHERE ` + unexpired
+const identityQuery = `SELECT ip, server, kind, value FROM ban_identities WHERE ` + unexpired
 
 func (s *SQLite) Ban(ctx context.Context, ip netip.Addr) (Ban, error) {
-	return s.oneBan(ctx, banQuery+` AND ip = ?`, s.now().UnixNano(), key(ip).String())
+	return s.oneBan(ctx, banQuery+` AND ip = ? ORDER BY server`, s.now().UnixNano(), key(ip).String())
 }
 
 func (s *SQLite) BanByClientID(ctx context.Context, id identity.ClientID) (Ban, error) {
-	return s.oneBan(ctx, banQuery+` AND ip IN (SELECT ip FROM ban_identities WHERE kind = ? AND value = ? AND `+unexpired+`)
+	return s.oneBan(ctx, banQuery+` AND (ip, server) IN (SELECT ip, server FROM ban_identities WHERE kind = ? AND value = ? AND `+unexpired+`)
 		ORDER BY created DESC LIMIT 1`, s.now().UnixNano(), kindClientID, string(id), s.now().UnixNano())
 }
 
@@ -232,7 +259,7 @@ func (s *SQLite) oneBan(ctx context.Context, query string, args ...any) (Ban, er
 }
 
 func (s *SQLite) Bans(ctx context.Context) ([]Ban, error) {
-	bans, err := s.queryBans(ctx, banQuery+` ORDER BY ip`, s.now().UnixNano())
+	bans, err := s.queryBans(ctx, banQuery+` ORDER BY ip, server`, s.now().UnixNano())
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +288,7 @@ func (s *SQLite) queryBans(ctx context.Context, query string, args ...any) ([]Ba
 			created int64
 			expires sql.NullInt64
 		)
-		if err := rows.Scan(&ip, &b.Reason, &created, &expires); err != nil {
+		if err := rows.Scan(&ip, &b.Server, &b.Reason, &b.By, &created, &expires); err != nil {
 			return nil, err
 		}
 		if b.IP, err = parseStoredIP(ip); err != nil {
@@ -282,34 +309,43 @@ func parseStoredIP(s string) (netip.Addr, error) {
 	return ip, nil
 }
 
-// identitySet holds the names and client IDs of bans, by IP.
+// banKey is what identifies a ban in the database.
+type banKey struct {
+	ip     string
+	server bool
+}
+
+// identitySet holds the names and client IDs of bans.
 type identitySet struct {
-	names map[string][]string
-	ids   map[string][]identity.ClientID
+	names map[banKey][]string
+	ids   map[banKey][]identity.ClientID
 }
 
 func (set identitySet) fill(b *Ban) {
-	b.Names = set.names[b.IP.String()]
-	b.ClientIDs = set.ids[b.IP.String()]
+	k := banKey{b.IP.String(), b.Server}
+	b.Names, b.ClientIDs = set.names[k], set.ids[k]
 }
 
 func (s *SQLite) identities(ctx context.Context, query string, args ...any) (identitySet, error) {
-	set := identitySet{names: map[string][]string{}, ids: map[string][]identity.ClientID{}}
+	set := identitySet{names: map[banKey][]string{}, ids: map[banKey][]identity.ClientID{}}
 	rows, err := s.reads.QueryContext(ctx, query, args...)
 	if err != nil {
 		return set, err
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
-		var ip, kind, value string
-		if err := rows.Scan(&ip, &kind, &value); err != nil {
+		var (
+			k           banKey
+			kind, value string
+		)
+		if err := rows.Scan(&k.ip, &k.server, &kind, &value); err != nil {
 			return set, err
 		}
 		switch kind {
 		case kindName:
-			set.names[ip] = append(set.names[ip], value)
+			set.names[k] = append(set.names[k], value)
 		case kindClientID:
-			set.ids[ip] = append(set.ids[ip], identity.ClientID(value))
+			set.ids[k] = append(set.ids[k], identity.ClientID(value))
 		}
 	}
 	return set, rows.Err()
@@ -317,7 +353,7 @@ func (s *SQLite) identities(ctx context.Context, query string, args ...any) (ide
 
 func (s *SQLite) BannedNames(ctx context.Context) ([]BannedName, error) {
 	rows, err := s.reads.QueryContext(ctx,
-		`SELECT i.value, b.ip, b.reason, i.expires FROM ban_identities i JOIN bans b ON b.ip = i.ip
+		`SELECT i.value, b.ip, b.reason, b.banned_by, b.created, i.expires FROM ban_identities i JOIN bans b ON b.ip = i.ip AND b.server = i.server
 		 WHERE i.kind = ? AND (i.expires IS NULL OR i.expires > ?) ORDER BY b.ip, i.value`,
 		kindName, s.now().UnixNano())
 	if err != nil {
@@ -329,15 +365,16 @@ func (s *SQLite) BannedNames(ctx context.Context) ([]BannedName, error) {
 		var (
 			n       BannedName
 			ip      string
+			created int64
 			expires sql.NullInt64
 		)
-		if err := rows.Scan(&n.Name, &ip, &n.Reason, &expires); err != nil {
+		if err := rows.Scan(&n.Name, &ip, &n.Reason, &n.By, &created, &expires); err != nil {
 			return nil, err
 		}
 		if n.IP, err = parseStoredIP(ip); err != nil {
 			return nil, err
 		}
-		n.Expires = fromUnix(expires)
+		n.Created, n.Expires = time.Unix(0, created).UTC(), fromUnix(expires)
 		out = append(out, n)
 	}
 	return out, rows.Err()

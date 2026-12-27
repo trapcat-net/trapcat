@@ -77,6 +77,21 @@ Answer:
 
 Do not show `signals` to the user: they tell a banned user what to change.
 
+If this is a banned user who came back, with strong evidence, `back` says who:
+
+```json
+"back": {
+  "name": "Tom_2", "banned": ["Tom"],
+  "old": {"ip": "203.0.113.7", "provider": "Home Net", "country": "Germany", "kind": ""},
+  "new": {"ip": "198.51.100.20", "provider": "VPN Company", "country": "Netherlands", "kind": "VPN"},
+  "banned_at": "2026-12-26T12:00:00Z", "banned_by": "Admin1", "reason": "cheating",
+  "evidence": ["same account", "uses a VPN"]
+}
+```
+
+In trial mode (`actions.trial` in the config) the action is never `block`. An answer that would
+have been `block` is `flag` with `"trial": true`.
+
 `code` is only there for `block`. Do show it to the user: they can give it to an admin
 to appeal, and it says nothing about the reasons. The admin looks it up with
 `trapcat appeal CODE` or in the admin window. It is missing if
@@ -91,7 +106,7 @@ Errors look like `{"error": "what went wrong"}`.
 | 400 | The request is wrong; the message says which field |
 | 401 | The token is missing or wrong |
 | 404 | There is no such ban, attempt or trusted user |
-| 409 | The user cannot be trusted, because they are banned themselves |
+| 409 | The user cannot be trusted, because they are banned themselves, or the ban must be lifted on the game server |
 | 413 | The request is larger than 16 KiB |
 | 500 | Trapcat could not judge the connection, for example because its database cannot be read, or could not save the ban; see its log |
 
@@ -127,6 +142,7 @@ curl -s http://127.0.0.1:8787/v1/bans \
 |---|---|---|
 | `ip` | yes | The user's IP address. `trapcat unban` uses it to lift the ban |
 | `reason` | no | Up to 512 bytes, shown to admins |
+| `banned_by` | no | The admin who bans, up to 64 bytes, shown to other admins |
 | `duration_seconds` | no | How long the ban lasts. Leave it out to ban forever |
 | `identifiers` | no | `name` and `client_id`, as in `/v1/connections` |
 
@@ -167,8 +183,9 @@ or status 404.
 ```
 
 The same user on the same IP and service is one attempt; `tries` counts them,
-and `action`, `score` and `reasons` are those of the last try. Client IDs are
-never returned.
+and `action`, `score` and `reasons` are those of the last try. `action` is `trial` for a user
+who was only let in because of trial mode, and `back` is there as described above if it was a banned
+user coming back. Client IDs are never returned.
 
 ## Trusted users
 
@@ -203,10 +220,17 @@ the same client ID: after lifting one, the user stays banned until those are lif
 ```json
 {"bans": [{
   "ip": "2001:db8:1:2::", "range": "2001:db8:1:2::/64", "reason": "cheating", "names": ["Tom"], "client_ids": 1,
-  "same_user": ["203.0.113.7"],
+  "same_user": ["203.0.113.7"], "banned_by": "Admin1", "server": false,
   "created": "2026-12-25T12:00:00Z", "expires": null
 }]}
 ```
+
+`server` is true for a ban that was made with the game server's own
+[ban system](https://github.com/trapcat-net/trapcat/blob/main/docs/server-bans.md). An IP can have such a ban and one from Trapcat, so it can be in the list
+twice. A `created` in 1970 means that the server does not say when.
+
+With `"trial": true` next to `bans`, Trapcat is in trial mode, so do not refuse anybody
+because of your copy.
 
 To keep a copy, send the `ETag` header of the last answer back as
 `If-None-Match`. If nothing changed, the answer is an empty 304. Check `expires`
@@ -214,7 +238,8 @@ yourself: a ban in your copy can end while Trapcat is down.
 
 ## DELETE /v1/bans/{ip}
 
-Lifts the ban on an IP. For IPv6, any address in the banned network works. Answers with status 204, or 404 if it is not banned.
+Lifts the ban on an IP. For IPv6, any address in the banned network works. Answers with status 204, 404 if it is not banned, or 409 if the ban was made on the game server
+itself.
 
 ## Simple API
 
@@ -232,8 +257,8 @@ block 85 K7M-4QX
 | Request | Fields besides `token` | Answer |
 |---|---|---|
 | `POST /v1/simple/connection` | `ip`, `service`, `name`, `client_id` | `allow`, `flag` or `block`, then the score, and for `block` the appeal code if there is one |
-| `POST /v1/simple/ban` | `ip`, `reason`, `duration_seconds`, `name`, `client_id` | `ok`, with status 201 |
-| `POST /v1/simple/bans` | `version`, `offset`, `limit` (1 to 1000, default 50) | The ban list, in pages |
+| `POST /v1/simple/ban` | `ip`, `reason`, `duration_seconds`, `name`, `client_id`, `banned_by` | `ok`, with status 201 |
+| `POST /v1/simple/bans` | `version`, `offset`, `limit` (1 to 1000, default 50) | The ban list, in pages. Empty in trial mode |
 
 The fields mean the same as above. Errors have the same status codes and look like
 `error: what went wrong`. The token is only accepted in the body, because URLs end

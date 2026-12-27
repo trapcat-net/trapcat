@@ -11,7 +11,8 @@ RestartSec=5
 StateDirectory=trapcat
 NoNewPrivileges=true
 ProtectSystem=strict
-ProtectHome=true
+# read-only and not true, for a ban file in the folder of a game server
+ProtectHome=read-only
 PrivateTmp=true
 CapabilityBoundingSet=
 

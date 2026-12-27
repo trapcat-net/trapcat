@@ -179,9 +179,9 @@ func TestLocalAddr(t *testing.T) {
 func TestNewUserSettings(t *testing.T) {
 	base := "protect:\n  - {name: a, port: 40000, protocol: udp}\n"
 	cases := map[string]bool{
-		"": true,
-		"storage: {keep_seen_days: 0}\ndetection: {providers_url: 'http://plain.example'}\n": true, // off, so not checked
-		"storage: {keep_seen_days: 7}\n":                            false,
+		"":                               true,
+		"storage: {keep_seen_days: 0}\n": true,
+		"storage: {keep_seen_days: 7}\n": false,
 		"detection: {providers_url: 'http://plain.example/x.gz'}\n": false,
 		"detection: {providers_url: ''}\n":                          true,
 		"detection: {tcp_fingerprint: true}\n":                      true, // removed setting in an old config
@@ -189,6 +189,27 @@ func TestNewUserSettings(t *testing.T) {
 	for extra, ok := range cases {
 		if _, err := Load(writeFile(t, base+extra)); (err == nil) != ok {
 			t.Errorf("%q: got %v, want ok=%v", extra, err, ok)
+		}
+	}
+}
+
+func TestServerBans(t *testing.T) {
+	base := "protect:\n  - {name: a, port: 40000, protocol: udp}\nserver_bans:\n"
+	mysql := "  mysql: {user: trapcat, database: game, query: "
+	for extra, want := range map[string]string{
+		"  every_seconds: 0\n":                                           "", // nothing to read, so off
+		"  file: ./x.ban\n":                                              "",
+		mysql + "'\n select ip from bans'}\n":                            "",
+		mysql + "'DELETE FROM bans'}\n":                                  "must be a SELECT",
+		mysql + "''}\n":                                                  "must be a SELECT",
+		"  mysql: {user: trapcat, query: SELECT 1}\n":                    "user and database",
+		"  file: x\n" + mysql + "'SELECT 1'}\n":                          "not both",
+		"  file: x\n  every_seconds: 0\n":                                "every_seconds",
+		"  mysql: {address: x, user: a, database: b, query: SELECT 1}\n": "host:port",
+	} {
+		_, err := Load(writeFile(t, base+extra))
+		if (err == nil) != (want == "") || (err != nil && !strings.Contains(err.Error(), want)) {
+			t.Errorf("%q: got %v, want %q", extra, err, want)
 		}
 	}
 }

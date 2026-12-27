@@ -1,0 +1,57 @@
+TRAPCAT COMMANDS
+================
+
+Type these in a terminal on the computer that runs Trapcat.
+Add  --config FILE  if your config is not at /etc/trapcat/config.yaml.
+
+
+START AND CHECK
+  trapcat run                       start Trapcat
+  trapcat check-config              check the config for mistakes
+  trapcat watch                     alert on Discord when Trapcat stops answering
+  trapcat version                   show the version
+  trapcat help                      show all commands
+
+WHO CAME BACK
+  trapcat back                      banned players who came back
+  trapcat explain IP                what Trapcat thinks of an IP
+  trapcat explain IP --name Tom --client-id 77
+                                    the same for a player with this name and account
+
+BANS
+  trapcat bans                      list all bans
+  trapcat ban IP                    ban forever
+  trapcat ban IP --for 7d           ban for 7 days (30m, 12h and 7d all work)
+  trapcat ban IP --name Tom --client-id 77 --reason cheating --by Admin1
+                                    ban with everything you know, so that Trapcat
+                                    recognizes the player on a new IP
+  trapcat unban IP                  lift a ban
+
+BLOCKED BY MISTAKE
+  trapcat appeal CODE               who has this appeal code, and why they were blocked
+  trapcat trust CODE                let this player in from now on
+  trapcat trust --client-id 77      the same for an account that was not blocked
+  trapcat trusted                   list trusted players
+  trapcat untrust ID                stop trusting a player
+
+YOUR GAME SERVER
+  trapcat install-script FOLDER     put the ready-made script into the server's folder
+  trapcat server-bans               test reading the bans that your server makes
+
+VPN LISTS
+  trapcat lists                     show the lists and when they were updated
+  trapcat lists update              download the latest lists
+
+
+FOR SCRIPTS IN PAWN
+  With the ready-made filterscript, in your gamemode:
+    CallRemoteFunction("TrapcatLogin", "ii", playerid, accountid);
+                                    after a login: tells Trapcat the account
+    CallRemoteFunction("TrapcatBan", "isi", playerid, "cheating", 7);
+                                    bans for 7 days, 0 is forever, and kicks
+
+  With trapcat.inc in your own script instead:
+    Trapcat_Init()                              when the script starts
+    Trapcat_Check(playerid)                     when a player joins
+    Trapcat_SetAccount(playerid, "77")          after a login
+    Trapcat_Ban(playerid, "cheating", 7, "Admin1")   bans and kicks

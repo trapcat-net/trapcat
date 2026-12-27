@@ -1,10 +1,48 @@
 # Trapcat for servers scripted in Pawn
 
-`trapcat.inc` connects a multiplayer server scripted in Pawn to Trapcat. It asks
-about every player who joins, kicks those Trapcat blocks, and sends your bans to
-Trapcat. It uses the server's own `HTTP()` function, so there is no plugin to install.
+These scripts connect a multiplayer server scripted in Pawn to Trapcat. They ask
+about every player who joins and kick those Trapcat blocks. They use the server's own
+`HTTP()` function, so there is no plugin to install.
 
-## Install
+There are two ways. Use one of them, not both:
+
+- **The ready-made filterscript.** Works next to any gamemode, with nothing to compile.
+- **The include `trapcat.inc`,** if you would rather have it in your own script.
+
+## The filterscript
+
+1. Run Trapcat on the same machine and [turn on the API](https://github.com/trapcat-net/trapcat/blob/main/docs/api.md#turn-it-on).
+2. Let Trapcat copy the script and its settings into your server's folder:
+
+   ```
+   trapcat install-script /home/gameserver
+   ```
+
+3. Add the script to the server's config, as that command tells you, and restart the server.
+
+The server log then says `[trapcat] Connected`.
+
+**One line is worth adding to your gamemode.** Without it, Trapcat knows only the IP and
+name. Put it where a login or a new registration succeeded, with the number of the account in
+your database:
+
+```pawn
+CallRemoteFunction("TrapcatLogin", "ii", playerid, accountid);
+```
+
+For your bans there is nothing to add: Trapcat can
+[read them from your database or ban file](https://github.com/trapcat-net/trapcat/blob/main/docs/server-bans.md).
+If that does not fit your server, call this in your ban command. The reason must not be
+empty, 0 days is forever, and it also kicks:
+
+```pawn
+CallRemoteFunction("TrapcatBan", "isi", playerid, "cheating", 7);
+```
+
+`filterscript/trapcat.pwn` is the source. To send players who appeal somewhere else, or to
+change another setting, compile it yourself with your server's library.
+
+## The include
 
 1. Run Trapcat on the same machine and [turn on the API](https://github.com/trapcat-net/trapcat/blob/main/docs/api.md#turn-it-on).
 2. Copy `trapcat.inc` to your compiler's `include` folder.
@@ -26,14 +64,14 @@ Trapcat. It uses the server's own `HTTP()` function, so there is no plugin to in
 | `Trapcat_Init()` | `OnGameModeInit` |
 | `Trapcat_Check(playerid)` | `OnPlayerConnect` |
 | `Trapcat_SetAccount(playerid, account)` | After a correct password or a new registration |
-| `Trapcat_Ban(playerid, reason, days)` | In your ban command. Also kicks; without `days` the ban is forever |
+| `Trapcat_Ban(playerid, reason, days, admin)` | In your ban command. Also kicks; without `days` the ban is forever. `admin` is optional: the name of who bans |
 
 The server log then says `[trapcat] Connected`. If it says `NOT RUNNING` or
 `NOT WORKING`, the same line tells you why.
 
 ## Do not skip the account
 
-Without `Trapcat_SetAccount`, Trapcat only knows the IP and name, and somebody who
+Without `Trapcat_SetAccount` (or `TrapcatLogin`), Trapcat only knows the IP and name, and somebody who
 changes both gets in. With it, a banned account is blocked from any IP, and a new
 account made right after a ban is flagged.
 
@@ -45,7 +83,8 @@ account made right after a ban is flagged.
 
 ## Your own reaction
 
-Add this to tell admins in the game, or to change what happens:
+Add this to tell admins in the game, or to change what happens. It also works in a gamemode
+next to the filterscript, if you add `forward OnTrapcatResult(playerid, action, score);`:
 
 ```pawn
 public OnTrapcatResult(playerid, action, score)

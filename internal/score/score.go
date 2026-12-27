@@ -1,7 +1,10 @@
 // Package score turns collected signals into a risk score and a decision.
 package score
 
-import "github.com/trapcat-net/trapcat/internal/signals"
+import (
+	"github.com/trapcat-net/trapcat/internal/back"
+	"github.com/trapcat-net/trapcat/internal/signals"
+)
 
 // Action is what trapcat does with a connection.
 type Action int
@@ -32,6 +35,8 @@ type Decision struct {
 	Action  Action           // what to do
 	Signals []signals.Signal // the evidence behind the score
 	Code    string           // what a blocked user can give an admin to appeal; may be empty
+	Trial   bool             // the user would be blocked, but trapcat is in trial mode
+	Back    *back.Report     // set if this is a banned user coming back
 }
 
 // Reasons returns the human-readable reason of every signal, in order.

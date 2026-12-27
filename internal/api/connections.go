@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trapcat-net/trapcat/internal/back"
 	"github.com/trapcat-net/trapcat/internal/config"
 	"github.com/trapcat-net/trapcat/internal/event"
 	"github.com/trapcat-net/trapcat/internal/score"
@@ -35,7 +36,9 @@ type connectionResponse struct {
 	Action  string           `json:"action"` // allow, flag or block
 	Score   int              `json:"score"`
 	Signals []signalResponse `json:"signals"`
-	Code    string           `json:"code,omitempty"` // only for block: lets the user appeal
+	Code    string           `json:"code,omitempty"`  // only for block: lets the user appeal
+	Trial   bool             `json:"trial,omitempty"` // the action would be block without trial mode
+	Back    *back.Report     `json:"back,omitempty"`  // set if this is a banned user coming back
 }
 
 type signalResponse struct {
@@ -55,7 +58,7 @@ func (s *Server) connection(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, status, err.Error())
 		return
 	}
-	resp := connectionResponse{Action: d.Action.String(), Score: d.Score, Signals: []signalResponse{}, Code: d.Code}
+	resp := connectionResponse{Action: d.Action.String(), Score: d.Score, Signals: []signalResponse{}, Code: d.Code, Trial: d.Trial, Back: d.Back}
 	for _, sig := range d.Signals {
 		resp.Signals = append(resp.Signals, signalResponse{Name: sig.Name, Weight: sig.Weight, Reason: sig.Reason})
 	}

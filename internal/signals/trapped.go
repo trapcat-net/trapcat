@@ -38,6 +38,7 @@ func (c Trapped) Collect(ctx context.Context, ev event.Event) ([]Signal, error) 
 	}
 	return []Signal{{
 		Name: "honeypot", Weight: TrappedWeight,
-		Reason: "IP " + ev.IP.String() + " connected to the honeypot on " + t.Last.UTC().Format(time.DateOnly),
+		Evidence: "touched the honeypot",
+		Reason:   "IP " + ev.IP.String() + " connected to the honeypot on " + t.Last.UTC().Format(time.DateOnly),
 	}}, nil
 }

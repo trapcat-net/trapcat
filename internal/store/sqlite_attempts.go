@@ -18,6 +18,14 @@ func (s *SQLite) RecordAttempt(ctx context.Context, a Attempt) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	report := "" // of a banned player who came back
+	if a.Back != nil {
+		data, err := json.Marshal(a.Back)
+		if err != nil {
+			return "", err
+		}
+		report = string(data)
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return "", err
@@ -39,12 +47,12 @@ func (s *SQLite) RecordAttempt(ctx context.Context, a Attempt) (string, error) {
 	}
 	var code string
 	if err := tx.QueryRowContext(ctx,
-		`INSERT INTO attempts (ip, service, name, client_id, action, score, reasons, first, last, tries, code)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+		`INSERT INTO attempts (ip, service, name, client_id, action, score, reasons, first, last, tries, code, back)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
 		 ON CONFLICT (ip, service, name, client_id) DO UPDATE SET action = excluded.action,
-			score = excluded.score, reasons = excluded.reasons, last = excluded.last, tries = tries + 1,
+			score = excluded.score, reasons = excluded.reasons, last = excluded.last, tries = tries + 1, back = excluded.back,
 			code = CASE WHEN code = '' THEN excluded.code ELSE code END RETURNING code`,
-		a.IP.Unmap().String(), a.Service, a.Name, string(a.ClientID), a.Action, a.Score, string(reasons), last, last, newCode()).Scan(&code); err != nil {
+		a.IP.Unmap().String(), a.Service, a.Name, string(a.ClientID), a.Action, a.Score, string(reasons), last, last, newCode(), report).Scan(&code); err != nil {
 		return "", err
 	}
 	if _, err := tx.ExecContext(ctx,
@@ -55,7 +63,7 @@ func (s *SQLite) RecordAttempt(ctx context.Context, a Attempt) (string, error) {
 	return code, tx.Commit()
 }
 
-const attemptQuery = `SELECT id, ip, service, name, client_id, action, score, reasons, first, last, tries, code FROM attempts`
+const attemptQuery = `SELECT id, ip, service, name, client_id, action, score, reasons, first, last, tries, code, back FROM attempts`
 
 func (s *SQLite) Attempts(ctx context.Context, limit int) ([]Attempt, error) {
 	return s.queryAttempts(ctx, attemptQuery+` ORDER BY last DESC, id DESC LIMIT ?`, limit)
@@ -94,9 +102,10 @@ func (s *SQLite) queryAttempts(ctx context.Context, query string, args ...any) (
 		var (
 			a                     Attempt
 			ip, clientID, reasons string
+			report                string
 			first, last           int64
 		)
-		if err := rows.Scan(&a.ID, &ip, &a.Service, &a.Name, &clientID, &a.Action, &a.Score, &reasons, &first, &last, &a.Tries, &a.Code); err != nil {
+		if err := rows.Scan(&a.ID, &ip, &a.Service, &a.Name, &clientID, &a.Action, &a.Score, &reasons, &first, &last, &a.Tries, &a.Code, &report); err != nil {
 			return nil, err
 		}
 		if a.IP, err = parseStoredIP(ip); err != nil {
@@ -104,6 +113,11 @@ func (s *SQLite) queryAttempts(ctx context.Context, query string, args ...any) (
 		}
 		if err := json.Unmarshal([]byte(reasons), &a.Reasons); err != nil {
 			return nil, fmt.Errorf("store: bad reasons in attempt %d: %w", a.ID, err)
+		}
+		if report != "" {
+			if err := json.Unmarshal([]byte(report), &a.Back); err != nil {
+				return nil, fmt.Errorf("store: bad report in attempt %d: %w", a.ID, err)
+			}
 		}
 		a.ClientID = identity.ClientID(clientID)
 		a.First, a.Last = time.Unix(0, first).UTC(), time.Unix(0, last).UTC()

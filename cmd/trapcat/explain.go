@@ -57,12 +57,20 @@ func cmdExplain(ctx context.Context, e env, args []string) error {
 	fmt.Fprintf(w, "IP:\t%s\n", ip)
 	fmt.Fprintf(w, "Service:\t%s (%s/%d)\n", svc.Name, strings.ToLower(svc.Protocol), svc.Port)
 	fmt.Fprintf(w, "Score:\t%d / 100\n", d.Score)
+	action := strings.ToUpper(d.Action.String())
+	if d.Trial {
+		action = "BLOCK, but let in because of trial mode"
+	}
 	fmt.Fprintf(w, "Decision:\t%s\t(flag above %d, block above %d)\n",
-		strings.ToUpper(d.Action.String()), cfg.Scoring.FlagAbove, cfg.Scoring.BlockAbove)
+		action, cfg.Scoring.FlagAbove, cfg.Scoring.BlockAbove)
 	if err := w.Flush(); err != nil {
 		return err
 	}
 
+	if d.Back != nil {
+		fmt.Fprintln(e.stdout)
+		printReport(e, *d.Back, time.Now())
+	}
 	fmt.Fprintln(e.stdout, "\nSignals:")
 	if len(d.Signals) == 0 {
 		fmt.Fprintln(e.stdout, "  none")

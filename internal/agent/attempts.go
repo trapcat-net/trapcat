@@ -23,7 +23,10 @@ func (a *Agent) record(ctx context.Context, ev event.Event, d score.Decision) st
 		return ""
 	}
 	at := store.Attempt{
-		IP: ev.IP, Service: ev.Service, Action: d.Action.String(), Score: d.Score, Reasons: d.Reasons(), Last: ev.Time,
+		IP: ev.IP, Service: ev.Service, Action: d.Action.String(), Score: d.Score, Reasons: d.Reasons(), Last: ev.Time, Back: d.Back,
+	}
+	if d.Trial {
+		at.Action = store.ActionTrial
 	}
 	// Names and IDs that cannot be used are left out.
 	if name, err := identity.ParseName(ev.Identifier(event.IDName)); err == nil {

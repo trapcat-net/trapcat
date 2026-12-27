@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trapcat-net/trapcat/internal/back"
 	"github.com/trapcat-net/trapcat/internal/wire"
 )
 
@@ -16,6 +17,19 @@ func TestRowsMatchColumns(t *testing.T) {
 	}
 	if n := len(banRow(wire.Ban{})); n != len(banColumns) {
 		t.Fatalf("ban: %d cells for %d columns", n, len(banColumns))
+	}
+}
+
+func TestBack(t *testing.T) {
+	a := wire.Attempt{Name: "Tom_2", Action: "trial", Score: 90, Back: &back.Report{Name: "Tom_2", Banned: []string{"Tom"}}}
+	if n := len(backRow(a)); n != len(backColumns) {
+		t.Fatalf("%d cells for %d columns", n, len(backColumns))
+	}
+	if got := attemptDetails(a); !strings.HasPrefix(got, "BANNED PLAYER IS BACK: Tom_2 is Tom\n") || !strings.Contains(got, "\nLet in (trial): 90 of 100") {
+		t.Fatalf("got %q", got)
+	}
+	if got := statusText(1, 2, wire.Bans{Trial: true}, time.Now()); !strings.HasPrefix(got, "TRIAL MODE, nobody is blocked.  1 banned player came back, 2 users") {
+		t.Fatalf("got %q", got)
 	}
 }
 

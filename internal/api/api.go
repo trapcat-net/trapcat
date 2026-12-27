@@ -36,6 +36,7 @@ type Server struct {
 	Store    Store
 	Services []config.Service // the protected services callers may name
 	Token    string           // bearer token every caller must send; empty refuses everyone
+	Trial    bool             // trapcat only reports, so no caller should refuse anybody
 	Log      *slog.Logger
 
 	list banList // for the simple API
@@ -54,7 +55,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/bans", s.auth(s.ban))
 	mux.HandleFunc("DELETE /v1/bans/{ip}", s.auth(s.unban))
 	mux.HandleFunc("POST /v1/simple/connection", s.simple(s.simpleConnection, "ip", "service", "name", "client_id"))
-	mux.HandleFunc("POST /v1/simple/ban", s.simple(s.simpleBan, "ip", "reason", "duration_seconds", "name", "client_id"))
+	mux.HandleFunc("POST /v1/simple/ban", s.simple(s.simpleBan, "ip", "reason", "duration_seconds", "name", "client_id", "banned_by"))
 	mux.HandleFunc("POST /v1/simple/bans", s.simple(s.simpleBans, "version", "offset", "limit"))
 	return mux
 }

@@ -17,7 +17,7 @@ import (
 // trapcat stops, so it is meant for tests and for running without a database.
 type Memory struct {
 	mu   sync.RWMutex
-	bans map[netip.Addr]memoryBan
+	bans map[memoryKey]memoryBan
 	rev  int64
 	now  func() time.Time
 
@@ -26,6 +26,12 @@ type Memory struct {
 	trapped  map[netip.Addr]Trapped
 	trusted  []Trusted
 	lastID   int64
+}
+
+// memoryKey is what identifies a ban.
+type memoryKey struct {
+	ip     netip.Addr
+	server bool
 }
 
 // memoryBan is a ban with the end of each name and client ID.
@@ -83,30 +89,51 @@ func laterOf(a, b time.Time) time.Time {
 
 // NewMemory returns an empty in-memory store.
 func NewMemory() *Memory {
-	return &Memory{bans: map[netip.Addr]memoryBan{}, seen: map[identity.ClientID]seenTimes{}, trapped: map[netip.Addr]Trapped{}, now: time.Now}
+	return &Memory{bans: map[memoryKey]memoryBan{}, seen: map[identity.ClientID]seenTimes{}, trapped: map[netip.Addr]Trapped{}, now: time.Now}
 }
 
 func (m *Memory) AddBan(_ context.Context, b Ban) error {
 	if !b.IP.IsValid() {
 		return errors.New("store: ban needs a valid IP")
 	}
-	b.IP = key(b.IP)
+	b.IP, b.Server = key(b.IP), false
 	if b.Created.IsZero() {
 		b.Created = m.now()
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := m.now()
-	maps.DeleteFunc(m.bans, func(_ netip.Addr, old memoryBan) bool { return !old.Active(now) })
-	old, banned := m.bans[b.IP]
+	maps.DeleteFunc(m.bans, func(_ memoryKey, old memoryBan) bool { return !old.Active(now) })
+	m.save(b)
+	m.trusted = slices.DeleteFunc(m.trusted, func(t Trusted) bool {
+		return (t.ClientID != "" && slices.Contains(b.ClientIDs, t.ClientID)) || (t.IP == b.IP && t.Name != "" && slices.Contains(b.Names, t.Name))
+	})
+	m.rev++
+	return nil
+}
+
+// save adds b to the ban on the same IP, or makes a new one.
+func (m *Memory) save(b Ban) {
+	k := memoryKey{b.IP, b.Server}
+	old, banned := m.bans[k]
 	added := memoryBan{Ban: b, names: extend(old.names, b.Names, b.Expires), ids: extend(old.ids, b.ClientIDs, b.Expires)}
 	if banned {
 		added.Expires = laterOf(old.Expires, b.Expires)
 	}
-	m.bans[b.IP] = added
-	m.trusted = slices.DeleteFunc(m.trusted, func(t Trusted) bool {
-		return (t.ClientID != "" && slices.Contains(b.ClientIDs, t.ClientID)) || (t.IP == b.IP && t.Name != "" && slices.Contains(b.Names, t.Name))
-	})
+	m.bans[k] = added
+}
+
+func (m *Memory) SetServerBans(_ context.Context, bans []Ban) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	maps.DeleteFunc(m.bans, func(k memoryKey, _ memoryBan) bool { return k.server })
+	for _, sameIP := range byIP(bans) {
+		for _, b := range sameIP {
+			if b.Active(m.now()) {
+				m.save(b)
+			}
+		}
+	}
 	m.rev++
 	return nil
 }
@@ -135,7 +162,7 @@ func (m *Memory) BannedNames(context.Context) ([]BannedName, error) {
 	out := []BannedName{}
 	for _, b := range m.bans {
 		for _, n := range activeAt(b.names, now) {
-			out = append(out, BannedName{Name: n, IP: b.IP, Reason: b.Reason, Expires: b.names[n]})
+			out = append(out, BannedName{Name: n, IP: b.IP, Reason: b.Reason, By: b.By, Created: b.Created, Expires: b.names[n]})
 		}
 	}
 	slices.SortFunc(out, func(a, b BannedName) int {
@@ -147,12 +174,16 @@ func (m *Memory) BannedNames(context.Context) ([]BannedName, error) {
 func (m *Memory) RemoveBan(_ context.Context, ip netip.Addr) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	_, banned := m.bans[key(ip)]
+	k := memoryKey{ip: key(ip)}
+	_, banned := m.bans[k]
 	_, trapped := m.trapped[key(ip)]
 	if !banned && !trapped {
+		if b, ok := m.bans[memoryKey{key(ip), true}]; ok && b.Active(m.now()) {
+			return ErrServerBan
+		}
 		return ErrNotFound
 	}
-	delete(m.bans, key(ip))
+	delete(m.bans, k)
 	delete(m.trapped, key(ip))
 	m.rev++
 	return nil
@@ -161,11 +192,12 @@ func (m *Memory) RemoveBan(_ context.Context, ip netip.Addr) error {
 func (m *Memory) Ban(_ context.Context, ip netip.Addr) (Ban, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	b, ok := m.bans[key(ip)]
-	if !ok || !b.Active(m.now()) {
-		return Ban{}, ErrNotFound
+	for _, server := range []bool{false, true} {
+		if b, ok := m.bans[memoryKey{key(ip), server}]; ok && b.Active(m.now()) {
+			return b.at(m.now()), nil
+		}
 	}
-	return b.at(m.now()), nil
+	return Ban{}, ErrNotFound
 }
 
 func (m *Memory) Bans(_ context.Context) ([]Ban, error) {
@@ -178,7 +210,14 @@ func (m *Memory) Bans(_ context.Context) ([]Ban, error) {
 			out = append(out, b.at(now))
 		}
 	}
-	slices.SortFunc(out, func(a, b Ban) int { return cmp.Compare(a.IP.String(), b.IP.String()) })
+	slices.SortFunc(out, func(a, b Ban) int {
+		if a.IP == b.IP && a.Server != b.Server && b.Server {
+			return -1
+		} else if a.IP == b.IP && a.Server != b.Server {
+			return 1
+		}
+		return cmp.Compare(a.IP.String(), b.IP.String())
+	})
 	return out, nil
 }
 

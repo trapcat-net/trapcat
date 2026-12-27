@@ -45,14 +45,20 @@ archives:
       - LICENSE
       - README.md
       - docs/api.md
+      - COMMANDS.txt
       - docs/honeypot.md
+      - docs/server-bans.md
       - CHANGELOG.md
       - configs/trapcat.example.yaml
       - deploy/systemd/trapcat.service
       - deploy/systemd/trapcat-lists.service
       - deploy/systemd/trapcat-lists.timer
       - deploy/systemd/trapcat-watch.service
-      - plugins/pawn/*
+      - plugins/pawn/README.md
+      - plugins/pawn/trapcat.inc
+      - plugins/pawn/example.pwn
+      - plugins/pawn/filterscript/trapcat.amx
+      - plugins/pawn/filterscript/trapcat.pwn
   - id: trapcat-gui
     ids: [trapcat-gui]
     formats: [tar.gz]

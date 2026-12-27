@@ -7,7 +7,7 @@
  *   Trapcat_Init()                          in OnGameModeInit
  *   Trapcat_Check(playerid)                 in OnPlayerConnect
  *   Trapcat_SetAccount(playerid, account[]) after a login or registration
- *   Trapcat_Ban(playerid, reason[], days)   to ban someone, days = 0 is forever
+ *   Trapcat_Ban(playerid, reason[], days, admin[])  to ban someone, days = 0 is forever
  *
  * Optional: public OnTrapcatResult(playerid, action, score)
  */
@@ -48,6 +48,12 @@
 #endif
 #if !defined TRAPCAT_MAX_BANS
 	#define TRAPCAT_MAX_BANS	(10000)	// size of the copy; the newest bans are kept
+#endif
+
+// Who is told the result: OnTrapcatResult in the same script, or with
+// CallRemoteFunction in every script.
+#if !defined TRAPCAT_TELL
+	#define TRAPCAT_TELL		CallLocalFunction
 #endif
 
 #define TRAPCAT_MAX_ACCOUNT	(65)
@@ -178,8 +184,8 @@ static stock Trapcat_Word(const data[], pos, word[], size)
 // Turns an IPv4 address into a number. Returns 0 for anything else.
 static stock Trapcat_ParseIP(const ip[])
 {
-	new result, part, dots, digits;
-	for (new i = 0; ; i++)
+	new result, part, dots, digits, i;
+	do
 	{
 		if ('0' <= ip[i] <= '9')
 		{
@@ -190,9 +196,10 @@ static stock Trapcat_ParseIP(const ip[])
 		if (!digits) return 0;
 		result = result << 8 | part;
 		part = digits = 0;
-		if (!ip[i]) return dots == 3 ? result : 0;
-		if (ip[i] != '.' || ++dots > 3) return 0;
+		if (ip[i] && (ip[i] != '.' || ++dots > 3)) return 0;
 	}
+	while (ip[i++]);
+	return dots == 3 ? result : 0;
 }
 
 // Reads a Unix time. One that does not fit in a cell is decades away.
@@ -279,8 +286,9 @@ stock Trapcat_SetAccount(playerid, const account[])
 }
 
 // Bans a player by IP, name and account, and kicks them. If Trapcat is down,
-// the ban is sent later. Returns false if it could not be kept.
-stock bool:Trapcat_Ban(playerid, const reason[], days = 0)
+// the ban is sent later. Returns false if it could not be kept. admin is the
+// name of the one who bans, shown to other admins in Trapcat.
+stock bool:Trapcat_Ban(playerid, const reason[], days = 0, const admin[] = "")
 {
 	if (!IsPlayerConnected(playerid)) return false;
 	new slot, ip[46], text[385], seconds;
@@ -299,6 +307,13 @@ stock bool:Trapcat_Ban(playerid, const reason[], days = 0)
 	Trapcat_Encode(text, reason, sizeof (text));
 	strcat(Trapcat_Unsent[slot], text, TRAPCAT_BODY);
 	Trapcat_AddPlayer(playerid, Trapcat_Unsent[slot]);
+	if (admin[0])
+	{
+		new name[MAX_PLAYER_NAME * 3 + 1];
+		Trapcat_Encode(name, admin, sizeof (name));
+		strcat(Trapcat_Unsent[slot], "&banned_by=", TRAPCAT_BODY);
+		strcat(Trapcat_Unsent[slot], name, TRAPCAT_BODY);
+	}
 	Trapcat_SendBan(slot);
 
 	Trapcat_KickSoon(playerid);
@@ -376,7 +391,7 @@ static stock Trapcat_NoAnswer(playerid)
 static stock Trapcat_Result(playerid, action, score, const code[] = "")
 {
 	if (Trapcat_Kicking[playerid]) return;
-	if (CallLocalFunction("OnTrapcatResult", "iii", playerid, action, score) || action != TRAPCAT_BLOCK) return;
+	if (TRAPCAT_TELL("OnTrapcatResult", "iii", playerid, action, score) || action != TRAPCAT_BLOCK) return;
 	if (!IsPlayerConnected(playerid) || Trapcat_Kicking[playerid]) return;
 	SendClientMessage(playerid, 0xFF6347FF, TRAPCAT_MESSAGE);
 	if (code[0] && Trapcat_Appeal[0])

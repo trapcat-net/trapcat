@@ -41,13 +41,27 @@ func (l *IPList) Contains(ip netip.Addr) bool { return l.set.Load().Contains(ip)
 // Len returns the number of ranges currently loaded.
 func (l *IPList) Len() int { return l.set.Load().Len() }
 
+func listEvidence(list string) string {
+	switch list {
+	case "vpn":
+		return "uses a VPN"
+	case "tor":
+		return "uses Tor"
+	case "datacenter":
+		return "uses a datacenter IP"
+	default:
+		return "on the " + list + " list"
+	}
+}
+
 func (l *IPList) Collect(_ context.Context, ev event.Event) ([]Signal, error) {
 	if !l.Contains(ev.IP) {
 		return nil, nil
 	}
 	return []Signal{{
-		Name:   l.list,
-		Weight: l.weight,
-		Reason: fmt.Sprintf("IP %s is on the %s list", ev.IP, l.list),
+		Name:     l.list,
+		Weight:   l.weight,
+		Reason:   fmt.Sprintf("IP %s is on the %s list", ev.IP, l.list),
+		Evidence: listEvidence(l.list),
 	}}, nil
 }

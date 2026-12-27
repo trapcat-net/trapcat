@@ -11,6 +11,16 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "1"
+          MARIADB_DATABASE: trapcat_test
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-retries 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -22,12 +32,40 @@ jobs:
         run: go vet ./...
       - name: Test
         run: go test -race ./...
+        env:
+          TRAPCAT_TEST_MYSQL: 127.0.0.1:3306
       - name: Build
         run: go build ./cmd/...
       - name: Test the admin window
         run: xvfb-run -a go test ./cmd/trapcat-gui
         env:
           TRAPCAT_GUI_TEST: "1"
+
+  # The scripts for game servers must compile without warnings, and the
+  # compiled one in the repository must be made from the source next to it.
+  pawn:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get the Pawn compiler
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -q
+          sudo apt-get install -qy libc6:i386 libstdc++6:i386
+          curl -fsSL -o pawnc.tar.gz https://github.com/pawn-lang/compiler/releases/download/v3.10.10/pawnc-3.10.10-linux.tar.gz
+          echo "9bbb1df6e933318fce1fa61951e4196b70613c637a5a1d4c96937e147c18468d  pawnc.tar.gz" | sha256sum -c
+          tar -xzf pawnc.tar.gz -C "$RUNNER_TEMP" --strip-components=1
+      - name: Compile
+        env:
+          LD_LIBRARY_PATH: ${{ runner.temp }}/lib
+        run: |
+          cp plugins/pawn/filterscript/trapcat.amx "$RUNNER_TEMP/before.amx"
+          make pawn PAWNCC="$RUNNER_TEMP/bin/pawncc" 2>&1 | tee pawn.log
+          sed 's,^// #include <...>,#include <server>,' plugins/pawn/example.pwn > example.pwn
+          "$RUNNER_TEMP/bin/pawncc" example.pwn -iplugins/pawn -iplugins/pawn/filterscript/test-include '-;+' '-(+' 2>&1 | tee -a pawn.log
+          if grep -iE "warning|error" pawn.log; then exit 1; fi
+          test -s example.amx
+          cmp plugins/pawn/filterscript/trapcat.amx "$RUNNER_TEMP/before.amx"
 
   lint:
     runs-on: ubuntu-latest

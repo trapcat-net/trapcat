@@ -117,6 +117,6 @@ func (s *SQLite) DeleteSeen(ctx context.Context, before time.Time) error {
 }
 
 func (s *SQLite) UserBansSince(ctx context.Context, since time.Time) ([]Ban, error) {
-	return s.queryBans(ctx, banQuery+` AND created >= ? AND ip IN (SELECT ip FROM ban_identities WHERE `+unexpired+`)`,
+	return s.queryBans(ctx, banQuery+` AND created >= ? AND (ip, server) IN (SELECT ip, server FROM ban_identities WHERE `+unexpired+`)`,
 		s.now().UnixNano(), since.UnixNano(), s.now().UnixNano())
 }

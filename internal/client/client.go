@@ -115,11 +115,11 @@ func (c *Client) Untrust(ctx context.Context, id int64) error {
 	return c.do(ctx, http.MethodDelete, fmt.Sprintf("/v1/trusted/%d", id), nil, nil)
 }
 
-// Bans returns the active bans.
-func (c *Client) Bans(ctx context.Context) ([]wire.Ban, error) {
+// Bans returns the active bans, and whether trapcat is in trial mode.
+func (c *Client) Bans(ctx context.Context) (wire.Bans, error) {
 	var out wire.Bans
 	err := c.do(ctx, http.MethodGet, "/v1/bans", nil, &out)
-	return out.Bans, err
+	return out, err
 }
 
 // Ban bans a user.

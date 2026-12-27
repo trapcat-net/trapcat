@@ -33,11 +33,14 @@ type view struct {
 	attempts []wire.Attempt
 	bans     []wire.Ban
 	trusted  []wire.Trusted
+	noted    bool // whether the tab was chosen for the admin
 
 	tabs         *tk.TNotebookWidget
+	backPage     *tk.TFrameWidget
 	attemptPage  *tk.TFrameWidget
 	banPage      *tk.TFrameWidget
 	trustedPage  *tk.TFrameWidget
+	backTable    *table
 	attemptTable *table
 	banTable     *table
 	trustedTable *table
@@ -56,7 +59,7 @@ func (a *app) showView(c *client.Client) {
 
 	tk.App.SetResizable(true, true)
 	tk.WmMinSize(tk.App, 560, 320)
-	tk.WmGeometry(tk.App, "840x480")
+	tk.WmGeometry(tk.App, "900x540")
 	v.menu()
 
 	toolbar := p.TFrame(tk.Padding("4 4 4 4"))
@@ -75,17 +78,20 @@ func (a *app) showView(c *client.Client) {
 
 	v.status = p.TLabel(tk.Txt("Connecting..."), tk.Relief("sunken"), tk.Padding("4 2 4 2"))
 	tk.Pack(v.status, tk.Side("bottom"), tk.Fill("x"))
-	v.details = p.Text(tk.Height(5), tk.Wrap("word"), tk.State("disabled"), tk.Font("TkDefaultFont"), tk.Padx(6), tk.Pady(4))
+	v.details = p.Text(tk.Height(7), tk.Wrap("word"), tk.State("disabled"), tk.Font("TkDefaultFont"), tk.Padx(6), tk.Pady(4))
 	tk.Pack(v.details, tk.Side("bottom"), tk.Fill("x"), tk.Padx(4), tk.Pady(4))
 
 	v.tabs = p.TNotebook()
 	tk.Pack(v.tabs, tk.Fill("both"), tk.Expand(true), tk.Padx(4))
+	v.backPage = v.tabs.TFrame()
 	v.attemptPage = v.tabs.TFrame()
 	v.banPage = v.tabs.TFrame()
 	v.trustedPage = v.tabs.TFrame()
+	v.backTable = newTable(v.backPage, backColumns, v.selected)
 	v.attemptTable = newTable(v.attemptPage, attemptColumns, v.selected)
 	v.banTable = newTable(v.banPage, banColumns, v.selected)
 	v.trustedTable = newTable(v.trustedPage, trustedColumns, v.selected)
+	v.tabs.Add(v.backPage.Window, tk.Txt("Came Back"))
 	v.tabs.Add(v.attemptPage.Window, tk.Txt("Tried to Get In"))
 	v.tabs.Add(v.banPage.Window, tk.Txt("Bans"))
 	v.tabs.Add(v.trustedPage.Window, tk.Txt("Trusted"))
@@ -158,7 +164,7 @@ func (v *view) refresh() {
 	v.updating = true
 	var (
 		attempts []wire.Attempt
-		bans     []wire.Ban
+		bans     wire.Bans
 		trusted  []wire.Trusted
 	)
 	v.background(func() (err error) {
@@ -180,16 +186,26 @@ func (v *view) refresh() {
 	})
 }
 
-func (v *view) show(attempts []wire.Attempt, bans []wire.Ban, trusted []wire.Trusted) {
+func (v *view) show(attempts []wire.Attempt, list wire.Bans, trusted []wire.Trusted) {
+	bans := list.Bans
 	v.attempts, v.bans, v.trusted = attempts, bans, trusted
-	rows := make([]row, 0, len(attempts))
+	rows, back := make([]row, 0, len(attempts)), []row{}
 	for _, a := range attempts {
-		rows = append(rows, row{id: strconv.FormatInt(a.ID, 10), cells: attemptRow(a), tag: a.Action})
+		id := strconv.FormatInt(a.ID, 10)
+		rows = append(rows, row{id: id, cells: attemptRow(a), tag: a.Action})
+		if a.Back != nil {
+			back = append(back, row{id: id, cells: backRow(a), tag: a.Action})
+		}
 	}
 	v.attemptTable.fill(rows)
+	v.backTable.fill(back)
+	if !v.noted && len(back) == 0 { // nobody came back: start with the list that has something
+		v.tabs.Select(v.attemptPage.Window)
+	}
+	v.noted = true
 	rows = make([]row, 0, len(bans))
 	for _, b := range bans {
-		rows = append(rows, row{id: b.IP, cells: banRow(b)})
+		rows = append(rows, row{id: banID(b), cells: banRow(b)})
 	}
 	v.banTable.fill(rows)
 	rows = make([]row, 0, len(trusted))
@@ -198,24 +214,29 @@ func (v *view) show(attempts []wire.Attempt, bans []wire.Ban, trusted []wire.Tru
 	}
 	v.trustedTable.fill(rows)
 	v.selected()
-	v.status.Configure(tk.Txt(count(len(attempts), "user") + " tried to get in, " + count(len(bans), "active ban") +
-		".  Updated " + time.Now().Format("15:04:05")))
+	v.status.Configure(tk.Txt(statusText(len(back), len(attempts), list, time.Now())))
 }
 
 func (v *view) on(page *tk.TFrameWidget) bool { return v.tabs.Select("") == page.String() }
 
 func (v *view) selectedAttempt() (wire.Attempt, bool) {
-	id := v.attemptTable.selected()
+	var id string
+	switch {
+	case v.on(v.attemptPage):
+		id = v.attemptTable.selected()
+	case v.on(v.backPage):
+		id = v.backTable.selected()
+	}
 	i := slices.IndexFunc(v.attempts, func(a wire.Attempt) bool { return strconv.FormatInt(a.ID, 10) == id })
-	if i < 0 || !v.on(v.attemptPage) {
+	if i < 0 {
 		return wire.Attempt{}, false
 	}
 	return v.attempts[i], true
 }
 
 func (v *view) selectedBan() (wire.Ban, bool) {
-	ip := v.banTable.selected()
-	i := slices.IndexFunc(v.bans, func(b wire.Ban) bool { return b.IP == ip })
+	id := v.banTable.selected()
+	i := slices.IndexFunc(v.bans, func(b wire.Ban) bool { return banID(b) == id })
 	if i < 0 || !v.on(v.banPage) {
 		return wire.Ban{}, false
 	}
@@ -244,6 +265,8 @@ func (v *view) selected() {
 		text = banDetails(b)
 	case isTrusted:
 		text = trustedDetails(t)
+	case v.on(v.backPage):
+		text = "Banned players who came back and were recognized for sure. Select one to see details."
 	case v.on(v.trustedPage):
 		text = "Trusted users get in, unless they are banned themselves. Select one to see details."
 	case v.on(v.banPage):
@@ -253,7 +276,7 @@ func (v *view) selected() {
 	v.details.Delete("1.0", tk.END)
 	v.details.Insert("1.0", text)
 	v.details.Configure(tk.State("disabled"))
-	v.unban.Configure(tk.State(enabled(isBan)))
+	v.unban.Configure(tk.State(enabled(isBan && !b.Server)))
 	v.trust.Configure(tk.State(enabled(isAttempt)))
 	v.untrust.Configure(tk.State(enabled(isTrusted)))
 }
@@ -327,7 +350,7 @@ func (v *view) showBan() {
 
 func (v *view) doUnban() {
 	b, ok := v.selectedBan()
-	if !ok || !ask("Unban "+banRange(b)+"?", unbanWarning(b)) {
+	if !ok || b.Server || !ask("Unban "+banRange(b)+"?", unbanWarning(b)) {
 		return
 	}
 	v.background(func() error { return v.c.Unban(v.ctx, b.IP) },
@@ -426,6 +449,7 @@ func newTable(parent *tk.TFrameWidget, columns []column, onSelect func()) *table
 		t.tree.Heading(i, tk.Txt(c.title), tk.Anchor("w"))
 	}
 	t.tree.TagConfigure("block", tk.Foreground("#b00000"))
+	t.tree.TagConfigure("trial", tk.Foreground("#b00000"))
 	t.tree.TagConfigure("flag", tk.Foreground("#806000"))
 	tk.Bind(t.tree, "<<TreeviewSelect>>", tk.Command(onSelect))
 	return t

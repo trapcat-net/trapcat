@@ -30,8 +30,30 @@ func attemptRow(a wire.Attempt) []string {
 	}
 }
 
+var backColumns = []column{
+	{"Last Try", 125}, {"Name", 120}, {"Banned Player", 120}, {"New IP", 120}, {"Provider", 160}, {"Country", 100}, {"Result", 90},
+}
+
+func backRow(a wire.Attempt) []string {
+	return []string{
+		a.Last.Local().Format(timeFormat), orDash(a.Name), orDash(a.Back.BannedName()), a.IP,
+		orDash(a.Back.New.Provider), orDash(a.Back.New.Country), result(a.Action),
+	}
+}
+
+func statusText(back, attempts int, bans wire.Bans, now time.Time) string {
+	s := count(back, "banned player") + " came back, " + count(attempts, "user") + " tried to get in, " +
+		count(len(bans.Bans), "active ban") + ".  Updated " + now.Format("15:04:05")
+	if bans.Trial {
+		s = "TRIAL MODE, nobody is blocked.  " + s
+	}
+	return s
+}
+
 func result(action string) string {
 	switch action {
+	case "trial":
+		return "Let in (trial)"
 	case "block":
 		return "Blocked"
 	case "flag":
@@ -42,22 +64,47 @@ func result(action string) string {
 }
 
 func attemptDetails(a wire.Attempt) string {
+	if a.Back != nil {
+		return a.Back.Title() + "\n" + strings.Join(a.Back.Lines(time.Now()), "\n") + "\n" + summary(a)
+	}
+	return summary(a) + "\n• " + strings.Join(a.Reasons, "\n• ")
+}
+
+func summary(a wire.Attempt) string {
 	first := fmt.Sprintf("%s: %d of 100 points. First seen %s.", result(a.Action), a.Score, a.First.Local().Format(timeFormat))
 	if a.Code != "" {
 		first += " Appeal code: " + a.Code + "."
 	}
-	return first + "\n• " + strings.Join(a.Reasons, "\n• ")
+	return first
 }
 
 var banColumns = []column{
-	{"IP Address", 150}, {"Names", 180}, {"Client IDs", 70}, {"Banned", 125}, {"Expires", 125}, {"Reason", 170},
+	{"IP Address", 140}, {"Names", 150}, {"Banned", 125}, {"Banned By", 100}, {"Expires", 125}, {"From", 70}, {"Reason", 150},
 }
 
 func banRow(b wire.Ban) []string {
 	return []string{
-		banRange(b), orDash(strings.Join(b.Names, ", ")), strconv.Itoa(b.ClientIDs),
-		b.Created.Local().Format(timeFormat), expiry(b.Expires), b.Reason,
+		banRange(b), orDash(strings.Join(b.Names, ", ")), banned(b), orDash(b.BannedBy), expiry(b.Expires), from(b), b.Reason,
 	}
+}
+
+// banID tells apart a ban by trapcat and one by the server on the same IP.
+func banID(b wire.Ban) string { return from(b) + " " + b.IP }
+
+// from is where the ban was made.
+func from(b wire.Ban) string {
+	if b.Server {
+		return "Server"
+	}
+	return "Trapcat"
+}
+
+// banned is when the ban was made. Some servers do not say.
+func banned(b wire.Ban) string {
+	if b.Created.Unix() <= 0 {
+		return "-"
+	}
+	return b.Created.Local().Format(timeFormat)
 }
 
 // banRange is what the ban covers. Agents before Build 9 do not say.
@@ -69,7 +116,14 @@ func banRange(b wire.Ban) string {
 }
 
 func banDetails(b wire.Ban) string {
-	s := "Banned " + b.Created.Local().Format(timeFormat) + ". Expires: " + expiry(b.Expires) + "."
+	s := "Banned " + banned(b)
+	if b.BannedBy != "" {
+		s += " by " + b.BannedBy
+	}
+	s += ". Expires: " + expiry(b.Expires) + "."
+	if b.Server {
+		s += "\n• Made on your server, so unban it there."
+	}
 	if len(b.Names) > 0 {
 		s += "\n• Names: " + strings.Join(b.Names, ", ")
 	}

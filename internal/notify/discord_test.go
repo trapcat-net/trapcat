@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trapcat-net/trapcat/internal/back"
 	"github.com/trapcat-net/trapcat/internal/event"
 	"github.com/trapcat-net/trapcat/internal/score"
 	"github.com/trapcat-net/trapcat/internal/signals"
@@ -238,5 +239,30 @@ func TestDiscordDroppedMessageIsNotRemembered(t *testing.T) {
 	_ = d.Notify(context.Background(), ev2, dec)
 	if len(d.queue) != 1 {
 		t.Fatal("a user whose message was dropped should get one on the next try")
+	}
+}
+
+func TestDiscordBannedPlayerIsBack(t *testing.T) {
+	ev, dec := blocked("198.51.100.20", "Tom_2")
+	dec.Back = &back.Report{
+		Name: "Tom_2", Banned: []string{"T*m"}, Old: back.Network{IP: "203.0.113.7", Provider: "Home Net", Country: "Kosovo"},
+		New: back.Network{IP: "198.51.100.20", Kind: "VPN"}, BannedAt: ev.Time, Reason: "@everyone", Evidence: []string{"same account"},
+	}
+	got := discordMessage(ev, dec).Embeds[0]
+	if got.Title != `BANNED PLAYER IS BACK\: Tom\_2 is T\*m` {
+		t.Errorf("got title %q", got.Title)
+	}
+	for _, want := range []string{"**Old IP:** 203.0.113.7  Home Net, Kosovo\n", "**New IP:** 198.51.100.20  \\(VPN\\)\n", "reason\\: \\@everyone\n", "**Evidence:** same account"} {
+		if !strings.Contains(got.Description, want) {
+			t.Errorf("%q is not in %q", want, got.Description)
+		}
+	}
+	dec.Trial = true
+	if got := discordMessage(ev, dec).Embeds[0].Fields[0].Value; !strings.HasPrefix(got, "Let in") {
+		t.Errorf("got %q", got)
+	}
+	dec.Back, dec.Action = nil, score.Flag
+	if got := discordMessage(ev, dec); !strings.HasPrefix(got.Embeds[0].Title, "Would be blocked") {
+		t.Errorf("got %q", got.Embeds[0].Title)
 	}
 }

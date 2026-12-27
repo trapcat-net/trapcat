@@ -8,11 +8,16 @@ import (
 	"slices"
 	"time"
 
+	"github.com/trapcat-net/trapcat/internal/back"
 	"github.com/trapcat-net/trapcat/internal/identity"
 )
 
 // ErrNotFound is returned when a ban does not exist.
 var ErrNotFound = errors.New("store: not found")
+
+// ErrServerBan is returned when a ban cannot be lifted here, because it was
+// made with the game server's own ban system.
+var ErrServerBan = errors.New("this ban was made on your server, so unban it there")
 
 // Ban is one banned address, and what is known about the person behind it.
 // For IPv6 it covers the whole network of the address, see identity.Network,
@@ -20,8 +25,13 @@ var ErrNotFound = errors.New("store: not found")
 type Ban struct {
 	IP      netip.Addr
 	Reason  string
-	Created time.Time
+	Created time.Time // the start of 1970 if a ban from the server has no date
 	Expires time.Time // zero means the ban never expires
+	By      string    // the admin who banned, may be empty
+	// Server says that the ban comes from the game server's own ban system.
+	// It goes away when it is lifted there. The same IP can have such a ban
+	// and one of trapcat's own.
+	Server bool
 
 	// Names and hashed client IDs that are banned too. When several people
 	// were banned on one IP, theirs can end before the ban does.
@@ -34,6 +44,8 @@ type BannedName struct {
 	Name    string
 	IP      netip.Addr // the ban it belongs to
 	Reason  string
+	By      string
+	Created time.Time
 	Expires time.Time // zero means never
 }
 
@@ -90,14 +102,19 @@ type Attempt struct {
 	Service  string
 	Name     string            // may be empty
 	ClientID identity.ClientID // may be empty
-	Action   string            // "flag" or "block", of the last try
+	Action   string            // "flag", "block" or "trial", of the last try
 	Score    int               // of the last try
 	Reasons  []string          // of the last try
 	First    time.Time
 	Last     time.Time
 	Tries    int
-	Code     string // for appeals, stays the same for the same user
+	Code     string       // for appeals, stays the same for the same user
+	Back     *back.Report // set if the last try was a banned player coming back
 }
+
+// ActionTrial is the Action of a user who would have been refused if
+// trapcat was not in trial mode.
+const ActionTrial = "trial"
 
 // actionBlock is the Action of a user who was refused, and may have been
 // given the code.
@@ -114,7 +131,8 @@ const sameVisit = 10 * time.Minute
 // Store is where trapcat keeps its data. Implementations must be safe
 // for concurrent use.
 type Store interface {
-	// AddBan bans b.IP and the names and client IDs in b until b.Expires.
+	// AddBan adds one of trapcat's own bans, so it ignores b.Server.
+	// It bans b.IP and the names and client IDs in b until b.Expires.
 	// It never shortens a ban that is there: the later end counts, for
 	// the IP and for each name and client ID on its own. Reason and
 	// creation time are replaced. It also deletes expired bans, so their
@@ -122,9 +140,13 @@ type Store interface {
 	// name, are no longer trusted.
 	AddBan(ctx context.Context, b Ban) error
 	// RemoveBan lifts the ban for ip, and forgets that it connected to the
-	// honeypot. It returns ErrNotFound if there is neither.
+	// honeypot. It returns ErrNotFound if there is neither, or ErrServerBan
+	// if there is only a ban from the game server.
 	RemoveBan(ctx context.Context, ip netip.Addr) error
-	// Ban returns the active ban for ip, or ErrNotFound.
+	// SetServerBans replaces all bans from the game server's own ban system.
+	SetServerBans(ctx context.Context, bans []Ban) error
+	// Ban returns the active ban for ip, or ErrNotFound. Trapcat's own ban
+	// comes before one from the game server.
 	Ban(ctx context.Context, ip netip.Addr) (Ban, error)
 	// BanByClientID returns the newest active ban with that client ID,
 	// or ErrNotFound.

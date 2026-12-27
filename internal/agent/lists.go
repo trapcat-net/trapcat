@@ -7,14 +7,12 @@ import (
 	"log/slog"
 	"net/netip"
 	"os"
-	"slices"
 	"sync/atomic"
 	"time"
 
 	"github.com/trapcat-net/trapcat/internal/config"
 	"github.com/trapcat-net/trapcat/internal/iplist"
 	"github.com/trapcat-net/trapcat/internal/signals"
-	"github.com/trapcat-net/trapcat/internal/store"
 )
 
 // ListReloadInterval is how often the agent checks whether a list file
@@ -51,21 +49,15 @@ func loadLists(cfg config.Detection, log *slog.Logger) ([]*signals.IPList, []*wa
 	return lists, watched
 }
 
-// newcomer returns the collector for users who were never seen before,
-// and the provider table it uses, if that is on.
-func newcomer(cfg config.Config, st store.Store, lists []*signals.IPList, log *slog.Logger) (signals.Newcomer, []*watchedList) {
-	var table atomic.Pointer[iplist.Providers]
-	c := signals.Newcomer{
-		Store:    st,
-		Provider: func(ip netip.Addr) (iplist.Provider, bool) { return table.Load().Lookup(ip) },
-		Listed: func(ip netip.Addr) bool {
-			return slices.ContainsFunc(lists, func(l *signals.IPList) bool { return l.Contains(ip) })
-		},
-	}
+// loadProviders returns the lookup for internet providers, and the file it
+// comes from if that is on.
+func loadProviders(cfg config.Config, log *slog.Logger) (func(netip.Addr) (iplist.Provider, bool), []*watchedList) {
+	table := new(atomic.Pointer[iplist.Providers])
+	lookup := func(ip netip.Addr) (iplist.Provider, bool) { return table.Load().Lookup(ip) }
 	if !cfg.UseProviders() {
-		return c, nil
+		return lookup, nil
 	}
-	return c, []*watchedList{watch("providers", cfg.Detection.ProvidersPath(), log, func(path string) (iplist.Stats, error) {
+	return lookup, []*watchedList{watch("providers", cfg.Detection.ProvidersPath(), log, func(path string) (iplist.Stats, error) {
 		p, st, err := iplist.LoadProviders(path)
 		if err == nil {
 			table.Store(p)

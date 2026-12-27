@@ -52,7 +52,8 @@ func TestBanFromAttempt(t *testing.T) {
 	if b, err := m.BanByClientID(ctx, id); err != nil || b.Names[0] != "Tom" || b.Reason != "evasion" {
 		t.Fatalf("the ban should know the person: %+v %v", b, err)
 	}
-	bans, err := c.Bans(ctx)
+	all, err := c.Bans(ctx)
+	bans := all.Bans
 	if err != nil || len(bans) != 1 || bans[0].ClientIDs != 1 || bans[0].Expires == nil {
 		t.Fatalf("got %+v %v", bans, err)
 	}

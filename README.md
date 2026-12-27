@@ -16,7 +16,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
 </p>
 
-> 🚧 **Work in progress.** Risk scoring, bans by IP, name and client ID, VPN / datacenter / Tor detection and a local API for your service work today. A ready-made include connects servers scripted in Pawn.
+> 🚧 **Work in progress.** Risk scoring, bans by IP, name and client ID, VPN / datacenter / Tor detection and a local API for your service work today. A ready-made script connects game servers scripted in Pawn, and Trapcat also reads the bans you make there.
 
 ## Why Trapcat?
 
@@ -57,6 +57,9 @@ The example config stores its data in `/var/lib/trapcat/`. For local testing, po
 | `trapcat trusted` | List trusted users |
 | `trapcat untrust ID` | Stop trusting a user |
 | `trapcat explain IP [--service NAME] [--name NAME] [--client-id ID]` | Show the risk score and the reason behind it, without blocking |
+| `trapcat back` | List banned players who came back |
+| `trapcat server-bans` | Test reading the bans that your game server makes |
+| `trapcat install-script DIR` | Put the ready-made script into a game server's folder |
 | `trapcat lists` | Show the VPN, datacenter and Tor lists and when they were updated |
 | `trapcat lists update` | Download the latest lists |
 | `trapcat watch` | Alert on Discord when the agent stops answering |
@@ -78,11 +81,29 @@ Signals:
   +60  banned_ip  IP 203.0.113.7 is on the ban list (ban evasion)
 ```
 
+[COMMANDS.txt](COMMANDS.txt) lists all of them on one page.
+
 By default a ban-list match alone flags but does not block: IPs are shared, so blocking needs more than one signal. If you would rather block, set `detection.banned_ip_blocks: true`.
 
 Banning an IP again never shortens the ban. To shorten one, `trapcat unban` it first.
 
 A ban on an IPv6 address covers its whole `/64` network. One home connection gets all of those addresses, so switching to another one does not help.
+
+## Banned player is back
+
+Keep banning with your game server's own command. Trapcat [reads those bans](docs/server-bans.md) from the server's database or ban file, and tells you when the same person is back with a new name or IP:
+
+```
+BANNED PLAYER IS BACK: Tom_2 is Tom
+Old IP: 203.0.113.7  Home Net, Germany
+New IP: 198.51.100.20  VPN Company, Netherlands (VPN)
+Banned: yesterday by Admin1, reason: cheating
+Evidence: same account, uses a VPN
+```
+
+You see it in the admin window, on Discord, with `trapcat back` and in the log. It only appears when the evidence is strong; weaker suspicions stay in the normal list.
+
+**Not sure yet?** Start with `actions.trial: true`. Trapcat then only reports whom it would block, and lets everybody in.
 
 ## Same person, new IP
 
@@ -146,7 +167,7 @@ To let them in from now on: trapcat trust K7M-4QX
 
 `trapcat-gui` shows admins who tried to get in and why, and can ban, unban, trust users and look up appeal codes. It is a separate, small program for Windows, Linux and macOS.
 
-<p align="center"><img src="assets/gui.png" alt="The Trapcat admin window with a list of users who tried to get in" width="720"></p>
+<p align="center"><img src="assets/gui.png" alt="The Trapcat admin window with a banned player who came back" width="720"></p>
 
 Download it from the [latest release](https://github.com/trapcat-net/trapcat/releases/latest) and see [docs/gui.md](docs/gui.md) for how to connect.
 
@@ -213,7 +234,7 @@ $ curl -s http://127.0.0.1:8787/v1/connections \
 
 It works from any language that can send an HTTP request. Your service can also ban users with `POST /v1/bans`. See [docs/api.md](docs/api.md) for the details.
 
-**Game servers scripted in Pawn** need no HTTP code of their own. Copy [`trapcat.inc`](plugins/pawn/) and add four calls:
+**Game servers scripted in Pawn** need no HTTP code of their own. `trapcat install-script DIR` copies a ready-made filterscript into the server's folder, and your gamemode stays as it is. If you would rather have it in your own script, copy [`trapcat.inc`](plugins/pawn/) and add four calls:
 
 ```pawn
 Trapcat_Init();                         // when the server starts
@@ -222,7 +243,7 @@ Trapcat_SetAccount(playerid, account);  // after the login
 Trapcat_Ban(playerid, "cheating", 7);   // in your ban command, for 7 days
 ```
 
-It kicks blocked players, keeps a copy of the banned IPs for when Trapcat is down, and checks everybody who got in meanwhile once it is back. See [plugins/pawn](plugins/pawn/).
+Both kick blocked players, keep a copy of the banned IPs for when Trapcat is down, and check everybody who got in meanwhile once it is back. See [plugins/pawn](plugins/pawn/).
 
 See [docs/architecture.md](docs/architecture.md) for how the pipeline works.
 
@@ -248,7 +269,7 @@ internal/wire/      JSON types of the API
 internal/version/   version and build information
 internal/watch/     alerts when the agent stops answering
 configs/            example configuration
-plugins/pawn/       include for game servers scripted in Pawn
+plugins/pawn/       include and filterscript for game servers scripted in Pawn
 deploy/systemd/     systemd services and list-update timer
 docs/               architecture and design notes
 assets/             logo and wordmark
@@ -270,6 +291,9 @@ assets/             logo and wordmark
 - [x] Notice brand-new users right after a ban
 - [x] Include for game servers scripted in Pawn
 - [x] Appeal codes, trusted users, and a backup before each database update
+- [x] Bans made on the game server itself, "banned player is back" with provider and country, trial mode
+- [ ] Trapcat commands in the game and in the admin window
+- [ ] A Trapcat panel in the game
 - [ ] nftables blocking
 - [ ] TCP/IP fingerprinting
 - [ ] Integrations for more multiplayer game platforms
@@ -277,7 +301,7 @@ assets/             logo and wordmark
 
 ## Credits
 
-VPN and datacenter lists by [X4BNet/lists_vpn](https://github.com/X4BNet/lists_vpn) (MIT), built from [IPLocate.io](https://www.iplocate.io) ASN data (CC BY-SA 4.0). Tor exit list by [the Tor Project](https://www.torproject.org). Internet provider data by [iptoasn.com](https://iptoasn.com) (public domain). Trapcat does not ship these lists; each server downloads them from the source.
+VPN and datacenter lists by [X4BNet/lists_vpn](https://github.com/X4BNet/lists_vpn) (MIT), built from [IPLocate.io](https://www.iplocate.io) ASN data (CC BY-SA 4.0). Tor exit list by [the Tor Project](https://www.torproject.org). Internet provider and country data by [iptoasn.com](https://iptoasn.com) (public domain). Trapcat does not ship these lists; each server downloads them from the source.
 
 ## Security
 

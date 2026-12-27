@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/trapcat-net/trapcat/internal/event"
+	"github.com/trapcat-net/trapcat/internal/store"
 )
 
 // Signal is one piece of evidence that a connection may belong to a banned user.
@@ -15,6 +16,15 @@ type Signal struct {
 	Name   string // short machine name, e.g. "banned_ip" or "vpn"
 	Weight int    // how much it adds to the risk score, 0-100
 	Reason string // human-readable explanation, shown in logs and `trapcat explain`
+
+	Evidence string // the same in two or three words, e.g. "same account"
+	Ban      *Match // the ban that this points to, or nil
+}
+
+// Match is a ban that a signal points to.
+type Match struct {
+	store.Ban
+	Name string // the banned name that matched, if that is what matched
 }
 
 // Collector looks at an event and returns the signals it found.

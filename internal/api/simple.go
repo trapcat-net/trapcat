@@ -100,7 +100,7 @@ func (s *Server) simpleConnection(w http.ResponseWriter, r *http.Request, form u
 
 // simpleBan bans a user and answers "ok".
 func (s *Server) simpleBan(w http.ResponseWriter, r *http.Request, form url.Values) {
-	req := wire.BanRequest{IP: form.Get("ip"), Reason: form.Get("reason"), Identifiers: identifiers(form)}
+	req := wire.BanRequest{IP: form.Get("ip"), Reason: form.Get("reason"), BannedBy: form.Get("banned_by"), Identifiers: identifiers(form)}
 	if raw := form.Get("duration_seconds"); raw != "" {
 		n, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil {
@@ -176,6 +176,9 @@ func (s *Server) simpleBans(w http.ResponseWriter, r *http.Request, form url.Val
 		s.Log.ErrorContext(r.Context(), "api: database error", "path", r.URL.Path, "err", err)
 		s.writeText(w, http.StatusInternalServerError, "error: "+errDatabase.Error())
 		return
+	}
+	if s.Trial { // the copy is only there to refuse users
+		version, lines = "trial", nil
 	}
 	same := form.Get("version") == version
 	if offset == 0 && same {

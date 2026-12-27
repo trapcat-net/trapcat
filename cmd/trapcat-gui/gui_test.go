@@ -17,6 +17,7 @@ import (
 	tk "modernc.org/tk9.0"
 
 	"github.com/trapcat-net/trapcat/internal/api"
+	"github.com/trapcat-net/trapcat/internal/back"
 	"github.com/trapcat-net/trapcat/internal/client"
 	"github.com/trapcat-net/trapcat/internal/identity"
 	"github.com/trapcat-net/trapcat/internal/store"
@@ -69,6 +70,15 @@ func demoStore() *store.Memory {
 	add("198.51.100.23", "", "flag", 60, 2, 2*time.Hour, "IP 198.51.100.23 is on the ban list")
 	add("203.0.113.90", "tom", "flag", 80, 1, 40*time.Minute, `name "tom" is the same as banned user "Tom"`, "IP 203.0.113.90 is on the vpn list", "IP 203.0.113.90 is on the datacenter list")
 	add("203.0.113.44", "T0m_99", "block", 100, 17, 3*time.Minute, "client ID belongs to a banned user, ban on 192.0.2.7 (cheating)", `name "T0m_99" is similar to banned user "Tom", ban on 192.0.2.7 (cheating)`, "IP 203.0.113.44 is on the vpn list")
+	came, _ := m.Attempts(ctx, 1)
+	came[0].Back = &back.Report{
+		Name: "T0m_99", Banned: []string{"Tom"},
+		Old: back.Network{IP: "192.0.2.7", Provider: "Home Net", Country: "Kosovo"},
+		New: back.Network{IP: "203.0.113.44", Provider: "VPN Company", Country: "Netherlands", Kind: "VPN"}, BannedAt: now.Add(-24 * time.Hour),
+		BannedBy: "Admin1", Reason: "cheating", Evidence: []string{"same account", "similar name", "uses a VPN"},
+	}
+	_, _ = m.RecordAttempt(ctx, came[0])
+	_ = m.SetServerBans(ctx, []store.Ban{{IP: netip.MustParseAddr("192.0.2.7"), Names: []string{"Tom"}, Reason: "cheating", By: "Admin1", Created: now.Add(-24 * time.Hour)}})
 	_ = m.AddBan(ctx, store.Ban{IP: netip.MustParseAddr("192.0.2.7"), Reason: "cheating", Names: []string{"Tom"}, ClientIDs: []identity.ClientID{id}})
 	_ = m.AddBan(ctx, store.Ban{IP: netip.MustParseAddr("192.0.2.80"), Reason: "spam", Expires: now.Add(7 * 24 * time.Hour)})
 	return m
@@ -143,6 +153,22 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 	var blocked, evilID string
 	if err := onTk(func() error {
 		v := a.view
+		if n := len(v.backTable.rows); n != 1 || !v.on(v.backPage) {
+			return fmt.Errorf("got %d players who came back, and that tab is open: %v", n, v.on(v.backPage))
+		}
+		v.backTable.tree.Selection("set", v.backTable.rows[0].id)
+		v.selected()
+		if a, ok := v.selectedAttempt(); !ok || a.Name != "T0m_99" {
+			return fmt.Errorf("selected %+v", a)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	snap("back")
+	if err := onTk(func() error {
+		v := a.view
+		v.tabs.Select(v.attemptPage.Window)
 		blocked, evilID = v.attemptTable.rows[0].id, v.attemptTable.rows[3].id
 		if got := v.attemptTable.tree.Item(evilID, tk.Values); !strings.Contains(got, "::hacked") {
 			return fmt.Errorf("hostile name is shown as %q", got)
@@ -154,7 +180,7 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 		}
 		v.attemptTable.tree.Selection("set", blocked)
 		v.selected()
-		if text := strings.Join(v.details.Get("1.0", "end"), ""); !strings.Contains(text, "client ID belongs to a banned user") {
+		if text := strings.Join(v.details.Get("1.0", "end"), ""); !strings.HasPrefix(text, "BANNED PLAYER IS BACK: T0m_99 is Tom\nOld IP: 192.0.2.7  Home Net, Kosovo") {
 			return fmt.Errorf("details show %q", text)
 		}
 		return nil
@@ -171,17 +197,22 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 	if err := m.RemoveBan(context.Background(), netip.MustParseAddr("192.0.2.80")); err != nil {
 		return err
 	}
-	if err := onTk(func() error { a.view.tabs.Select(a.view.tabs.Tabs()[1]); a.view.refresh(); return nil }); err != nil {
+	if err := onTk(func() error { a.view.tabs.Select(a.view.tabs.Tabs()[2]); a.view.refresh(); return nil }); err != nil {
 		return err
 	}
 	if err := eventually(func() error {
-		if n := len(a.view.bans); n != 1 {
-			return fmt.Errorf("want 1 ban after the refresh, got %d", n)
+		if n := len(a.view.bans); n != 2 {
+			return fmt.Errorf("want 2 bans after the refresh, got %d", n)
 		}
-		a.view.banTable.tree.Selection("set", "192.0.2.7")
-		a.view.selected()
-		if _, ok := a.view.selectedBan(); !ok {
-			return errors.New("the ban is not selected")
+		for _, id := range []string{"Server 192.0.2.7", "Trapcat 192.0.2.7"} {
+			a.view.banTable.tree.Selection("set", id)
+			a.view.selected()
+			if b, ok := a.view.selectedBan(); !ok || banID(b) != id {
+				return errors.New("the ban is not selected: " + id)
+			}
+			if state := a.view.unban.WidgetState(""); (id[0] == 'S') != strings.Contains(state, "disabled") {
+				return fmt.Errorf("%s: the unban button is %q", id, state)
+			}
 		}
 		return nil
 	}); err != nil {
@@ -213,7 +244,7 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 	if err := c.Trust(context.Background(), wire.TrustRequest{AttemptID: found.ID, Note: "Tom's brother"}); err != nil {
 		return err
 	}
-	if err := onTk(func() error { a.view.tabs.Select(a.view.tabs.Tabs()[2]); a.view.refresh(); return nil }); err != nil {
+	if err := onTk(func() error { a.view.tabs.Select(a.view.tabs.Tabs()[3]); a.view.refresh(); return nil }); err != nil {
 		return err
 	}
 	if err := eventually(func() error {

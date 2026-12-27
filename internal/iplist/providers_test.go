@@ -36,11 +36,30 @@ func TestProvidersLookup(t *testing.T) {
 			t.Errorf("%s: got %+v %v, want AS%d", ip, got, ok, want)
 		}
 	}
-	if got, _ := p.Lookup(netip.MustParseAddr("1.0.0.1")); got.Name != "TEN - Ten[2J Inc." {
+	if got, _ := p.Lookup(netip.MustParseAddr("1.0.0.1")); got.Name != "Ten[2J Inc." || got.Country != "US" {
 		t.Errorf("name should have no control characters: %q", got.Name)
+	}
+	if got, _ := p.Lookup(netip.MustParseAddr("1.0.4.1")); got.Name != "TWENTY" || got.Country != "AL" {
+		t.Errorf("got %+v", got)
 	}
 	if _, ok := (*Providers)(nil).Lookup(netip.MustParseAddr("1.0.0.1")); ok {
 		t.Error("nil knows no providers")
+	}
+}
+
+// One provider can have addresses in several countries.
+func TestProvidersKeepTheCountry(t *testing.T) {
+	p, _, err := ParseProviders(strings.NewReader("1.0.0.0\t1.0.0.255\t10\tNL\tTEN Ten\n1.0.1.0\t1.0.1.255\t10\tXK\tTEN Ten\n1.0.2.0\t1.0.2.255\t10\tUnknown\tTEN Ten\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for ip, want := range map[string]string{"1.0.0.1": "Netherlands", "1.0.1.1": "Kosovo", "1.0.2.1": ""} {
+		if got, ok := p.Lookup(netip.MustParseAddr(ip)); !ok || got.ASN != 10 || CountryName(got.Country) != want {
+			t.Errorf("%s: got %+v, want %q", ip, got, want)
+		}
+	}
+	if got := CountryName("!!"); got != "" {
+		t.Errorf("got %q", got)
 	}
 }
 

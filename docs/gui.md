@@ -25,6 +25,15 @@ ssh -N -L 8787:127.0.0.1:8787 you@your-server
 
 Then connect to `127.0.0.1:8787`.
 
+## Came Back
+
+Banned players who came back, and how Trapcat knows. Select one to see the old and new IP
+with internet provider and country, who banned them, and the evidence. Only strong evidence
+puts somebody here; see [when Trapcat says that somebody is back](https://github.com/trapcat-net/trapcat/blob/main/docs/server-bans.md#when-trapcat-says-that-somebody-is-back).
+
+**Let in (trial)** means that Trapcat would have blocked them, but `actions.trial` is on. The
+line at the bottom of the window then says so too.
+
 ## Tried to Get In
 
 Users who were flagged or blocked, newest first. Select one to see why.
@@ -48,7 +57,8 @@ can change that with `storage.keep_attempts_days`.
 
 ## Bans
 
-All active bans. **Unban** lifts the selected one. An IPv6 ban covers a whole
+All active bans. **Unban** lifts the selected one. Bans **from** the server were made with
+your game server's [own ban system](https://github.com/trapcat-net/trapcat/blob/main/docs/server-bans.md), so lift them there. An IPv6 ban covers a whole
 `/64` network, because one home connection gets all of it.
 
 ## Trusted
