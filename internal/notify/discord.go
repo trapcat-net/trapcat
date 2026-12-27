@@ -25,7 +25,7 @@ import (
 // 30 messages a minute per webhook, and an attack can produce far more
 // flags than that.
 const (
-	discordCooldown = 10 * time.Minute // one message per IP and service in this time
+	discordCooldown = 10 * time.Minute // one message per IP and service in this time, unless it gets worse
 	discordGap      = 2 * time.Second  // at least this long between messages
 	discordQueue    = 100              // messages waiting; more are dropped
 	discordTimeout  = 10 * time.Second
@@ -49,7 +49,12 @@ type Discord struct {
 	dropped atomic.Int64
 
 	mu   sync.Mutex
-	last map[string]time.Time // last message per IP and service
+	last map[string]lastMessage // per IP and service
+}
+
+type lastMessage struct {
+	at     time.Time
+	action score.Action
 }
 
 // NewDiscord returns a notifier for the webhook at url. Call Run to send.
@@ -62,41 +67,42 @@ func NewDiscord(url string, log *slog.Logger) *Discord {
 		gap:      discordGap,
 		now:      time.Now,
 		queue:    make(chan []byte, discordQueue),
-		last:     map[string]time.Time{},
+		last:     map[string]lastMessage{},
 	}
 }
 
 // Notify queues a message about the decision. It returns at once.
 func (d *Discord) Notify(_ context.Context, ev event.Event, dec score.Decision) error {
-	if !d.due(ev) {
-		return nil
-	}
 	body, err := json.Marshal(discordMessage(ev, dec))
 	if err != nil {
 		return err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	key := identity.NetworkString(ev.IP) + "|" + ev.Service
+	if !d.due(key, dec.Action) {
+		return nil
 	}
 	select {
 	case d.queue <- body:
 	default:
 		d.dropped.Add(1)
+		return nil // not remembered, so the next try gets a message
 	}
+	if len(d.last) >= maxCooldownKeys {
+		d.last = map[string]lastMessage{} // a flood of new IPs: start over rather than grow
+	}
+	d.last[key] = lastMessage{at: d.now(), action: dec.Action}
 	return nil
 }
 
-// due reports whether this IP (or IPv6 network) and service may get a message now.
-func (d *Discord) due(ev event.Event) bool {
-	key := identity.NetworkString(ev.IP) + "|" + ev.Service
-	now := d.now()
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if t, ok := d.last[key]; ok && now.Sub(t) < d.cooldown {
-		return false
-	}
-	if len(d.last) >= maxCooldownKeys {
-		d.last = map[string]time.Time{} // a flood of new IPs: start over rather than grow
-	}
-	d.last[key] = now
-	return true
+// due reports whether this IP (or IPv6 network) and service may get a
+// message now. A block after a flag always does: many services ask when a
+// user joins and again after the login, and admins must not be left
+// thinking that a user got in. The caller holds d.mu.
+func (d *Discord) due(key string, action score.Action) bool {
+	last, ok := d.last[key]
+	return !ok || action > last.action || d.now().Sub(last.at) >= d.cooldown
 }
 
 // Run sends queued messages until ctx is done.

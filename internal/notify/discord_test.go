@@ -212,3 +212,30 @@ func TestDiscordNotifyNeverBlocks(t *testing.T) {
 type writerFunc func([]byte) (int, error)
 
 func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
+func TestDiscordBlockAfterFlag(t *testing.T) {
+	d := NewDiscord("http://127.0.0.1:1/x", slog.New(slog.DiscardHandler)) // Run never started
+	ev, _ := blocked("203.0.113.1", "Tom")
+	for _, action := range []score.Action{score.Flag, score.Flag, score.Block, score.Block, score.Flag} {
+		if err := d.Notify(context.Background(), ev, score.Decision{Action: action}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(d.queue); n != 2 {
+		t.Fatalf("got %d messages, want the flag and the block", n)
+	}
+}
+
+func TestDiscordDroppedMessageIsNotRemembered(t *testing.T) {
+	d := NewDiscord("http://127.0.0.1:1/x", slog.New(slog.DiscardHandler))
+	d.queue = make(chan []byte, 1)
+	ev1, dec := blocked("203.0.113.1", "x")
+	ev2, _ := blocked("203.0.113.2", "x")
+	_ = d.Notify(context.Background(), ev1, dec)
+	_ = d.Notify(context.Background(), ev2, dec) // no room
+	<-d.queue
+	_ = d.Notify(context.Background(), ev2, dec)
+	if len(d.queue) != 1 {
+		t.Fatal("a user whose message was dropped should get one on the next try")
+	}
+}
