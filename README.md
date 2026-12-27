@@ -75,6 +75,8 @@ Signals:
 
 By default a ban-list match alone flags but does not block: IPs are shared, so blocking needs more than one signal. If you would rather block, set `detection.banned_ip_blocks: true`.
 
+Banning an IP again never shortens the ban. To shorten one, `trapcat unban` it first.
+
 A ban on an IPv6 address covers its whole `/64` network. One home connection gets all of those addresses, so switching to another one does not help.
 
 ## Same person, new IP
@@ -131,7 +133,7 @@ actions:
     discord_webhook: "https://discord.com/api/webhooks/..."
 ```
 
-Each message shows the name, IP, score and every reason. Trapcat sends at most one message per user every 10 minutes, never pings anyone (a user called `@everyone` stays harmless), and never sends client IDs. Keep the webhook URL secret: anyone who has it can post to your channel.
+Each message shows the name, IP, score and every reason. Trapcat sends at most one message per user every 10 minutes, plus one if a flagged user is then blocked, never pings anyone (a user called `@everyone` stays harmless), and never sends client IDs. Keep the webhook URL secret: anyone who has it can post to your channel.
 
 `trapcat watch` uses the same webhook to tell you when Trapcat itself stops answering, because your services may let everyone in while it is down. Run it next to the agent with the included `trapcat-watch.service`.
 

@@ -16,7 +16,7 @@ users ──► [ trapcat agent ] ──► your service (game server, website, 
 - **Self-hosted.** Data never leaves the server it protects.
 - **Privacy first.** Store client IDs only as hashes, keep data for a limited time, never collect hardware serials or scan user devices.
 - **Never block on IP alone.** Shared IPs (CGNAT, mobile networks) are common, so decisions combine several signals and every block can be explained and appealed. A ban-list match alone has weight 60, below the default block threshold of 80: it flags, it does not block. Admins who prefer to block can set `detection.banned_ip_blocks`.
-- **Stay available.** If one signal source fails, the others still decide. Trapcat never blocks everyone because a lookup is down.
+- **Stay available.** If one signal source fails, the others still decide. Trapcat never blocks everyone because a lookup is down. Without the bans it gives no answer instead of "allow", so the service falls back to its own copy of the ban list.
 - **Fail loudly on config.** A feature that is configured but not available in the running build stops trapcat at startup instead of silently not protecting.
 
 ## The pipeline
@@ -69,14 +69,16 @@ connection is held open and idle (a tarpit) to waste the scanner's time. The ban
 then counts on the real services like any other. It never replaces a longer ban,
 or a banned user could connect to the honeypot to be free sooner. The honeypot never
 sends anything to or runs anything on the attacker's machine. Held connections
-are capped so a flood cannot exhaust the server.
+are capped so a flood cannot exhaust the server, and hits are saved one at a time so
+that it does not slow down decisions about real users.
 
 ## Attempts
 
 `Agent.Handle` records every flagged or blocked user, so admins can see who
 tried to get in. Allowed users are never listed; only their hashed client ID is
 kept, see [New users](#new-users). The same user on the same IP
-and service is one row with a counter, at most 10,000 rows are kept, and rows
+and service is one row with a counter (a check before the login and one after it are the
+same visit), at most 10,000 rows are kept, and rows
 older than `storage.keep_attempts_days` are deleted every hour. Client IDs are
 stored as hashes, as in bans.
 
@@ -86,7 +88,11 @@ Bans live in one SQLite file (`storage.path`). The agent and CLI commands
 such as `trapcat ban` open the same file, so a new ban applies to the next
 connection without restarting the agent. The schema version is kept in
 SQLite's `user_version`; migrations run on start, and a database written by
-a newer build is refused rather than modified.
+a newer build is refused rather than modified. Reading uses its own connections, so
+decisions do not wait while something is written.
+
+A ban is never shortened by banning the same IP again. Each name and client ID in it has
+its own end, because people who share an IP can be banned for different times.
 
 A ban on a public IPv6 address covers its `/64`, the network one customer gets,
 and is stored under the first address of it. Networks that unrelated people share

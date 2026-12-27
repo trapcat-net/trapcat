@@ -86,7 +86,7 @@ Errors look like `{"error": "what went wrong"}`.
 | 401 | The token is missing or wrong |
 | 404 | There is no such ban or attempt |
 | 413 | The request is larger than 16 KiB |
-| 500 | Trapcat could not judge the connection or save the ban; see its log |
+| 500 | Trapcat could not judge the connection, for example because its database cannot be read, or could not save the ban; see its log |
 
 ### When Trapcat does not answer
 
@@ -141,7 +141,9 @@ To ban a user from the list of attempts, send `attempt_id` instead of `ip` and
 `identifiers`. Trapcat then bans the IP, name and client ID of that attempt.
 
 There is one ban per IP, or per IPv6 `/64`. Banning it again replaces the reason and
-duration, and adds the new name and client ID to the ones already known.
+adds the new name and client ID. It never shortens a ban: the later end counts, for the
+IP and for each name and client ID on its own, because several people can share an IP.
+`expires` in the answer is the end of the ban on the IP. To shorten a ban, lift it first.
 
 ## GET /v1/attempts
 
@@ -163,11 +165,13 @@ never returned.
 ## GET /v1/bans
 
 All active bans. `range` is what the ban covers: an IP, or a `/64` network for
-IPv6. `client_ids` is how many client IDs are known.
+IPv6. `client_ids` is how many client IDs are known. `same_user` lists other bans with
+the same client ID: after lifting one, the user stays banned until those are lifted too.
 
 ```json
 {"bans": [{
   "ip": "2001:db8:1:2::", "range": "2001:db8:1:2::/64", "reason": "cheating", "names": ["Tom"], "client_ids": 1,
+  "same_user": ["203.0.113.7"],
   "created": "2026-12-25T12:00:00Z", "expires": null
 }]}
 ```
