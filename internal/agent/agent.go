@@ -65,7 +65,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 	a := &Agent{
 		Services:   cfg.Protect,
 		Store:      st,
-		Collectors: []signals.Collector{banList, signals.NewIdentity(st, cfg.Detection.SimilarNames)},
+		Collectors: []signals.Collector{banList, signals.NewIdentity(st, cfg.Detection.SimilarNames), signals.Trapped{Store: st}},
 		Scorer:     score.Scorer{FlagAbove: cfg.Scoring.FlagAbove, BlockAbove: cfg.Scoring.BlockAbove},
 		Enforcer:   enf,
 		Notifier:   notify.New(cfg.Actions.Notify, log),
@@ -183,11 +183,11 @@ func (a *Agent) Run(ctx context.Context) error {
 			return errors.Join(err, a.Close())
 		}
 		hp := &honeypot.Server{
-			Store:  a.Store,
-			Ban:    a.Honeypot.Ban,
-			BanFor: time.Duration(a.Honeypot.BanDays) * 24 * time.Hour,
-			Banner: a.Honeypot.Banner,
-			Log:    a.Log,
+			Store:       a.Store,
+			Remember:    a.Honeypot.Ban,
+			RememberFor: time.Duration(a.Honeypot.BanDays) * 24 * time.Hour,
+			Banner:      a.Honeypot.Banner,
+			Log:         a.Log,
 		}
 		wg.Go(func() {
 			if err := hp.Serve(ctx, ln); err != nil {

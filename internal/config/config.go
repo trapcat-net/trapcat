@@ -137,10 +137,11 @@ func (c Config) UseProviders() bool {
 }
 
 // Honeypot is a decoy port. Anyone who connects to it is recorded and,
-// by default, banned. No real user ever talks to it.
+// by default, remembered as suspicious. That is not a ban; the names of
+// the settings are older than that.
 type Honeypot struct {
 	Listen  string `yaml:"listen"`   // IP:port, e.g. "0.0.0.0:2222"; empty turns it off
-	Ban     bool   `yaml:"ban"`      // ban addresses that connect
+	Ban     bool   `yaml:"ban"`      // remember addresses that connect
 	BanDays int    `yaml:"ban_days"` // how long; 0 means forever
 	Banner  string `yaml:"banner"`   // optional text sent to make the port look real
 }
@@ -221,7 +222,7 @@ func Default() Config {
 		},
 		Scoring:  Scoring{FlagAbove: 50, BlockAbove: 80},
 		Actions:  Actions{Firewall: "none"},
-		Honeypot: Honeypot{Ban: true},
+		Honeypot: Honeypot{Ban: true, BanDays: 7},
 		Storage:  Storage{Path: "/var/lib/trapcat/trapcat.db", KeepAttemptsDays: 30, KeepSeenDays: 180},
 	}
 }

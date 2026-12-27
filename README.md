@@ -139,15 +139,14 @@ Each message shows the name, IP, score and every reason. Trapcat sends at most o
 
 ## Honeypot (decoy port)
 
-Open a fake port that none of your real services use. Anyone who connects is scanning your server, so Trapcat bans them and holds their connection open to waste their time. If they then try one of your real services, the ban counts against them there too.
+Open a fake port that none of your real services use. Whoever connects is most likely scanning your server, so Trapcat remembers the address, lists it for admins, and holds the connection open to waste the scanner's time.
 
 ```yaml
 honeypot:
   listen: "0.0.0.0:2222"   # a port nothing real uses
-  ban: true
 ```
 
-It is the trap in Trapcat — and it is purely defensive: Trapcat never sends anything to the attacker or runs code on their machine, it only records, bans, and stalls. See [docs/honeypot.md](docs/honeypot.md).
+A hit adds +20 on your real services for 7 days. It never keeps anyone out on its own, because honest people can be tricked into connecting. Trapcat never sends anything to the attacker or runs code on their machine. See [docs/honeypot.md](docs/honeypot.md).
 
 ## VPN, datacenter and Tor detection
 
@@ -211,7 +210,7 @@ internal/client/    client for the API
 internal/config/    config loading and validation
 internal/event/     a connection attempt
 internal/signals/   evidence collectors (ban list, IP lists)
-internal/honeypot/   decoy port (bans and tarpits scanners)
+internal/honeypot/  decoy port (notices and tarpits scanners)
 internal/identity/  name comparison and client ID hashing
 internal/iplist/    fast IP range lists, downloading and loading
 internal/score/     risk score and decisions
@@ -238,7 +237,7 @@ assets/             logo and wordmark
 - [x] Local HTTP API, so any service can ask for a decision
 - [x] Match names and client IDs with banned users
 - [x] Admin window: who tried to get in, ban and unban
-- [x] Honeypot: a decoy port that bans and tarpits scanners
+- [x] Honeypot: a decoy port that notices and tarpits scanners
 - [x] Discord notifications
 - [x] IPv6 network bans, and an alert when Trapcat is down
 - [x] Notice brand-new users right after a ban

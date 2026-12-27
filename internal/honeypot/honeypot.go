@@ -1,11 +1,11 @@
 // Package honeypot runs a decoy port. Anyone who connects to it is, by
 // definition, poking at something they should not: no real user ever
-// talks to it. Trapcat records the connection, bans the address, and
-// then holds the connection open and idle (a "tarpit") so that scanning
+// talks to it. Trapcat records the connection, remembers the address as
+// suspicious, and then holds the connection open and idle (a "tarpit") so that scanning
 // Trapcat costs the attacker time.
 //
 // The honeypot never sends malware and never touches the caller's
-// machine. It only watches, bans, and wastes the attacker's time.
+// machine. It only watches, remembers, and wastes the attacker's time.
 package honeypot
 
 import (
@@ -27,7 +27,7 @@ const Service = "honeypot"
 const (
 	// maxOpen caps how many tarpit connections are held at once, so a
 	// flood cannot exhaust memory or file descriptors. Extra connections
-	// are still recorded and banned, then closed at once.
+	// are still recorded, then closed at once.
 	maxOpen = 256
 	// maxPending is how many connections are handled at once, held or
 	// waiting to be recorded. Beyond it they are closed unseen, because
@@ -39,22 +39,21 @@ const (
 	holdTime = 30 * time.Second
 )
 
-// Store is what the honeypot needs to remember and ban attackers.
+// Store is what the honeypot needs to remember attackers.
 type Store interface {
 	RecordAttempt(ctx context.Context, a store.Attempt) error
-	AddBan(ctx context.Context, b store.Ban) error
-	Ban(ctx context.Context, ip netip.Addr) (store.Ban, error)
+	AddTrapped(ctx context.Context, t store.Trapped) error
 }
 
 // Server is the decoy listener.
 type Server struct {
-	Store  Store
-	Ban    bool          // ban addresses that connect
-	BanFor time.Duration // 0 means forever
-	Banner string        // optional text sent to make the port look real
-	Log    *slog.Logger
+	Store       Store
+	Remember    bool          // count it against the address on the real services
+	RememberFor time.Duration // 0 means forever
+	Banner      string        // optional text sent to make the port look real
+	Log         *slog.Logger
 
-	port    int           // the port being protected, for the ban reason
+	port    int           // the decoy port, for the reason
 	sem     chan struct{} // limits held connections
 	pending chan struct{} // limits connections altogether
 	saving  sync.Mutex    // one hit is saved at a time, so a flood cannot crowd out real users
@@ -110,7 +109,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	}
 }
 
-// handle traps one connection: it records and bans the address, then
+// handle traps one connection: it records the address, then
 // holds the connection open and idle until holdTime or shutdown.
 func (s *Server) handle(ctx context.Context, conn net.Conn) {
 	defer func() { _ = conn.Close() }()
@@ -130,7 +129,7 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 	s.tarpit(ctx, conn)
 }
 
-// trap records the hit and bans the address.
+// trap records the hit and remembers the address.
 func (s *Server) trap(ctx context.Context, ip netip.Addr) {
 	s.saving.Lock()
 	defer s.saving.Unlock()
@@ -146,21 +145,16 @@ func (s *Server) trap(ctx context.Context, ip netip.Addr) {
 	}
 	s.Log.InfoContext(ctx, "honeypot hit", "ip", ip, "port", s.port)
 
-	// Do not ban loopback: that is the admin testing from the same
-	// machine, and banning it would be a surprise.
-	if !s.Ban || ip.IsLoopback() {
+	// Loopback is the admin testing from the same machine.
+	if !s.Remember || ip.IsLoopback() {
 		return
 	}
-	ban := store.Ban{IP: ip, Reason: reason, Created: now}
-	if s.BanFor > 0 {
-		ban.Expires = now.Add(s.BanFor)
+	t := store.Trapped{IP: ip, Last: now}
+	if s.RememberFor > 0 {
+		t.Expires = now.Add(s.RememberFor)
 	}
-	// Leave a longer ban alone, so that it keeps its reason.
-	if old, err := s.Store.Ban(ctx, ip); err == nil && !ban.Outlasts(old) {
-		return
-	}
-	if err := s.Store.AddBan(ctx, ban); err != nil && ctx.Err() == nil {
-		s.Log.WarnContext(ctx, "honeypot: could not ban", "ip", ip, "err", err)
+	if err := s.Store.AddTrapped(ctx, t); err != nil && ctx.Err() == nil {
+		s.Log.WarnContext(ctx, "honeypot: could not remember the address", "ip", ip, "err", err)
 	}
 }
 

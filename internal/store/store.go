@@ -115,7 +115,8 @@ type Store interface {
 	// creation time are replaced. It also deletes expired bans, so their
 	// data is not kept forever.
 	AddBan(ctx context.Context, b Ban) error
-	// RemoveBan lifts the ban for ip. It returns ErrNotFound if there is none.
+	// RemoveBan lifts the ban for ip, and forgets that it connected to the
+	// honeypot. It returns ErrNotFound if there is neither.
 	RemoveBan(ctx context.Context, ip netip.Addr) error
 	// Ban returns the active ban for ip, or ErrNotFound.
 	Ban(ctx context.Context, ip netip.Addr) (Ban, error)
@@ -149,6 +150,12 @@ type Store interface {
 	// UserBansSince returns active bans made since then on a user whose
 	// name or client ID is known. SQLite leaves out those two fields.
 	UserBansSince(ctx context.Context, since time.Time) ([]Ban, error)
+	// AddTrapped remembers an address that connected to the honeypot.
+	AddTrapped(ctx context.Context, t Trapped) error
+	// Trapped returns what is remembered about ip, or ErrNotFound.
+	Trapped(ctx context.Context, ip netip.Addr) (Trapped, error)
+	// DeleteTrapped forgets addresses that expired.
+	DeleteTrapped(ctx context.Context) error
 	// Close releases the store's resources.
 	Close() error
 }

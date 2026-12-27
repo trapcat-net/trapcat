@@ -64,10 +64,11 @@ headers or JSON. `plugins/pawn/trapcat.inc` uses it.
 
 `internal/honeypot` opens a decoy port (`honeypot.listen`). No real user talks
 to it, so every connection is treated as an attacker: it is recorded as a
-`honeypot` attempt, the address is banned (loopback excepted), and the
-connection is held open and idle (a tarpit) to waste the scanner's time. The ban
-then counts on the real services like any other. It never replaces a longer ban,
-or a banned user could connect to the honeypot to be free sooner. The honeypot never
+`honeypot` attempt, the address is remembered (loopback excepted), and the
+connection is held open and idle (a tarpit) to waste the scanner's time. This is
+not a ban: a web page can make the browser of an honest user connect, so the
+`honeypot` signal is worth only +20. It cannot flag on its own, nor block together
+with a banned IP, and the ban list that services copy leaves it out. The honeypot never
 sends anything to or runs anything on the attacker's machine. Held connections
 are capped so a flood cannot exhaust the server, and hits are saved one at a time so
 that it does not slow down decisions about real users.
@@ -151,7 +152,7 @@ never block on their own. They do block together with, for example, a banned IP
 (+60) or the name of a banned user (+35).
 
 - Only bans on a known user count, meaning a name or client ID is in the ban.
-  Otherwise every scanner in the honeypot would make new users suspicious.
+  An IP alone says too little about who might come back.
 - `same_provider` is skipped for addresses on a VPN, datacenter or Tor list,
   because strangers share those, and for the banned network itself.
 - For the first 7 days nobody is called new, since every regular would be.
@@ -191,7 +192,7 @@ internal/client/    client for the API, used by the admin window
 internal/config/    configuration loading and validation
 internal/enforce/   enforcers (log-only; nftables planned)
 internal/event/     the Event type
-internal/honeypot/  decoy port that bans and tarpits scanners
+internal/honeypot/  decoy port that notices and tarpits scanners
 internal/identity/  name comparison and client ID hashing
 internal/iplist/    IP range sets, list files and downloads
 internal/notify/    notifiers

@@ -20,7 +20,7 @@ var attacker = netip.MustParseAddr("203.0.113.7")
 type recorder struct {
 	mu       sync.Mutex
 	attempts []store.Attempt
-	bans     []store.Ban
+	trapped  []store.Trapped
 }
 
 func (r *recorder) RecordAttempt(_ context.Context, a store.Attempt) error {
@@ -30,93 +30,69 @@ func (r *recorder) RecordAttempt(_ context.Context, a store.Attempt) error {
 	return nil
 }
 
-func (r *recorder) AddBan(_ context.Context, b store.Ban) error {
+func (r *recorder) AddTrapped(_ context.Context, t store.Trapped) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.bans = append(r.bans, b)
+	r.trapped = append(r.trapped, t)
 	return nil
-}
-
-func (r *recorder) Ban(context.Context, netip.Addr) (store.Ban, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if len(r.bans) == 0 {
-		return store.Ban{}, store.ErrNotFound
-	}
-	return r.bans[len(r.bans)-1], nil
 }
 
 func (r *recorder) counts() (int, int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return len(r.attempts), len(r.bans)
+	return len(r.attempts), len(r.trapped)
 }
 
 func newServer(st Store) *Server {
-	return &Server{Store: st, Ban: true, Log: slog.New(slog.DiscardHandler)}
+	return &Server{Store: st, Remember: true, Log: slog.New(slog.DiscardHandler)}
 }
 
-// --- The ban decision, tested directly so it needs no real attacker IP. ---
+// --- What is remembered, tested directly so it needs no real attacker IP. ---
 
-func TestTrapRecordsAndBans(t *testing.T) {
+func TestTrapRecordsAndRemembers(t *testing.T) {
 	r := &recorder{}
 	s := newServer(r)
 	s.port = 2222
 	s.trap(context.Background(), attacker)
 
 	if a, b := r.counts(); a != 1 || b != 1 {
-		t.Fatalf("got %d attempts, %d bans", a, b)
+		t.Fatalf("got %d attempts, %d trapped", a, b)
 	}
 	at := r.attempts[0]
 	if at.Service != Service || at.Action != "block" || at.Score != 100 || at.IP != attacker || len(at.Reasons) != 1 {
 		t.Fatalf("attempt: %+v", at)
 	}
-	if b := r.bans[0]; b.IP != attacker || !strings.Contains(b.Reason, "honeypot") || !b.Expires.IsZero() {
-		t.Fatalf("ban: %+v", b)
+	if got := r.trapped[0]; got.IP != attacker || got.Last.IsZero() || !got.Expires.IsZero() || !strings.Contains(at.Reasons[0], "honeypot") {
+		t.Fatalf("trapped: %+v", got)
 	}
 }
 
-func TestTimedBan(t *testing.T) {
+func TestRememberedForAWhile(t *testing.T) {
 	r := &recorder{}
 	s := newServer(r)
-	s.BanFor = time.Hour
+	s.RememberFor = time.Hour
 	s.trap(context.Background(), attacker)
-	if d := time.Until(r.bans[0].Expires); d < 59*time.Minute || d > time.Hour+time.Minute {
+	if d := time.Until(r.trapped[0].Expires); d < 59*time.Minute || d > time.Hour+time.Minute {
 		t.Fatalf("expires in %v", d)
 	}
 }
 
-func TestTrapNeverShortensABan(t *testing.T) {
-	r := &recorder{bans: []store.Ban{{IP: attacker, Reason: "cheating"}}}
-	s := newServer(r)
-	s.BanFor = time.Hour
-	s.trap(context.Background(), attacker)
-	if a, b := r.counts(); a != 1 || b != 1 {
-		t.Fatalf("a ban without an end must stay: %d attempts, bans %+v", a, r.bans)
-	}
-	r.bans[0].Expires = time.Now().Add(time.Minute)
-	s.trap(context.Background(), attacker)
-	if _, b := r.counts(); b != 2 {
-		t.Fatal("a ban that ends sooner should be replaced")
-	}
-}
-
-func TestBanCanBeOff(t *testing.T) {
+func TestRememberingCanBeOff(t *testing.T) {
 	r := &recorder{}
 	s := newServer(r)
-	s.Ban = false
+	s.Remember = false
 	s.trap(context.Background(), attacker)
 	if a, b := r.counts(); a != 1 || b != 0 {
-		t.Fatalf("ban is off: got %d attempts, %d bans", a, b)
+		t.Fatalf("it is off: got %d attempts, %d trapped", a, b)
 	}
 }
 
-func TestLoopbackIsRecordedButNotBanned(t *testing.T) {
+func TestLoopbackIsRecordedButNotRemembered(t *testing.T) {
 	r := &recorder{}
 	s := newServer(r)
 	s.trap(context.Background(), netip.MustParseAddr("127.0.0.1"))
 	if a, b := r.counts(); a != 1 || b != 0 {
-		t.Fatalf("loopback should be recorded, not banned: %d attempts, %d bans", a, b)
+		t.Fatalf("loopback should be recorded, not remembered: %d attempts, %d trapped", a, b)
 	}
 }
 

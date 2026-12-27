@@ -218,3 +218,21 @@ func TestNoAnswerWithoutTheBans(t *testing.T) {
 		t.Fatalf("got %v %v, want a block, because the other signal is enough", d.Action, err)
 	}
 }
+
+// Anybody can be tricked into connecting to the honeypot, so it must not
+// keep a user out, not even with banned_ip_blocks on.
+func TestHoneypotAloneNeverKeepsAnyoneOut(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.Detection.BannedIPBlocks = true
+	a, err := New(ctx, cfg, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = a.Close() }()
+	if err := a.Store.AddTrapped(ctx, store.Trapped{IP: clean, Last: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := a.Handle(ctx, ev(clean)); err != nil || d.Action != score.Allow || len(d.Signals) != 1 {
+		t.Fatalf("got %+v %v, want allow with one signal", d, err)
+	}
+}

@@ -71,6 +71,17 @@ var migrations = []step{
 	UPDATE ban_identities SET expires = (SELECT expires FROM bans WHERE bans.ip = ban_identities.ip);
 	CREATE INDEX bans_expires ON bans (expires) WHERE expires IS NOT NULL;
 	CREATE INDEX ban_identities_expires ON ban_identities (expires) WHERE expires IS NOT NULL`),
+	// 7: addresses that connected to the honeypot are no longer bans
+	stmt(`CREATE TABLE trapped (
+		ip      TEXT PRIMARY KEY,
+		last    INTEGER NOT NULL,
+		expires INTEGER
+	) WITHOUT ROWID;
+	CREATE INDEX trapped_last ON trapped (last);
+	INSERT INTO trapped (ip, last, expires) SELECT ip, created, expires FROM bans
+		WHERE reason LIKE 'connected to the honeypot on port %' AND ip NOT IN (SELECT ip FROM ban_identities);
+	DELETE FROM bans WHERE ip IN (SELECT ip FROM trapped);
+	` + bumpRevision),
 }
 
 // mergeIPv6Bans stores every IPv6 ban under its network. Bans in the same

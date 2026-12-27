@@ -2,6 +2,19 @@
 
 Each release is a numbered build, from Build 1 on. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 13 · Paw
+
+### Changes
+
+- **The honeypot no longer bans.** Somebody who knew your honeypot port could trick honest users into connecting to it, for example with a hidden link on a web page, and get them banned. A hit now adds +20 to the score and never flags or blocks on its own, not even with `detection.banned_ip_blocks: true`. It is also left out of the ban list that services copy. See [docs/honeypot.md](https://github.com/trapcat-net/trapcat/blob/main/docs/honeypot.md)
+- Honeypot hits are forgotten after 7 days unless `honeypot.ban_days` says otherwise. It was forever before
+- `trapcat unban` also makes Trapcat forget a honeypot hit
+
+### Notes
+
+- Existing honeypot bans are converted when Trapcat starts, and keep their end. They disappear from the list of bans. A ban that also has a name or client ID stays a ban
+- After this update the database cannot be opened by Build 12 or older. Copy the file at `storage.path` first if you may want to go back
+
 ## Build 12 · Paw
 
 Fixes for problems that would show up on a busy server.

@@ -155,7 +155,15 @@ func (s *SQLite) RemoveBan(ctx context.Context, ip netip.Addr) error {
 	if err != nil {
 		return err
 	}
-	if n == 0 {
+	res, err = tx.ExecContext(ctx, `DELETE FROM trapped WHERE ip = ?`, key(ip).String())
+	if err != nil {
+		return err
+	}
+	trapped, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n+trapped == 0 {
 		return ErrNotFound
 	}
 	if _, err := tx.ExecContext(ctx, bumpRevision); err != nil {

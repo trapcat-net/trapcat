@@ -23,6 +23,7 @@ type Memory struct {
 
 	attempts []Attempt // oldest first
 	seen     map[identity.ClientID]seenTimes
+	trapped  map[netip.Addr]Trapped
 	lastID   int64
 }
 
@@ -81,7 +82,7 @@ func laterOf(a, b time.Time) time.Time {
 
 // NewMemory returns an empty in-memory store.
 func NewMemory() *Memory {
-	return &Memory{bans: map[netip.Addr]memoryBan{}, seen: map[identity.ClientID]seenTimes{}, now: time.Now}
+	return &Memory{bans: map[netip.Addr]memoryBan{}, seen: map[identity.ClientID]seenTimes{}, trapped: map[netip.Addr]Trapped{}, now: time.Now}
 }
 
 func (m *Memory) AddBan(_ context.Context, b Ban) error {
@@ -142,10 +143,13 @@ func (m *Memory) BannedNames(context.Context) ([]BannedName, error) {
 func (m *Memory) RemoveBan(_ context.Context, ip netip.Addr) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, ok := m.bans[key(ip)]; !ok {
+	_, banned := m.bans[key(ip)]
+	_, trapped := m.trapped[key(ip)]
+	if !banned && !trapped {
 		return ErrNotFound
 	}
 	delete(m.bans, key(ip))
+	delete(m.trapped, key(ip))
 	m.rev++
 	return nil
 }

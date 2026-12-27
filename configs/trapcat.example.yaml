@@ -49,11 +49,12 @@ storage:
 #   listen: 127.0.0.1:8787
 #   token: ""            # create one with: openssl rand -hex 32
 
-# Honeypot: a decoy port. Anyone who connects is recorded and banned, and
-# their connection is held open to waste a scanner's time. See docs/honeypot.md.
+# Honeypot: a decoy port. Whoever connects is recorded, their connection is
+# held open to waste a scanner's time, and the address counts as suspicious
+# (+20). It never keeps anyone out on its own. See docs/honeypot.md.
 # Off until you set listen. Use a port NOTHING real on your server uses.
 # honeypot:
 #   listen: "0.0.0.0:2222"
-#   ban: true            # ban addresses that connect
-#   ban_days: 0          # 0 = forever
+#   ban: true            # count it against the address
+#   ban_days: 7          # for how long; 0 = forever
 #   banner: ""           # optional text to make the port look real

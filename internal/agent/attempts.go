@@ -66,7 +66,7 @@ func (a *Agent) logLearning(ctx context.Context) {
 }
 
 // prune deletes attempts older than KeepAttempts and client IDs not seen
-// for KeepSeen, now and then every interval until ctx is done.
+// for KeepSeen, and expired honeypot hits, now and then every interval until ctx is done.
 func (a *Agent) prune(ctx context.Context, interval time.Duration) {
 	t := time.NewTicker(interval)
 	defer t.Stop()
@@ -76,6 +76,9 @@ func (a *Agent) prune(ctx context.Context, interval time.Duration) {
 		}
 		if err := a.Store.DeleteSeen(ctx, time.Now().Add(-a.KeepSeen)); err != nil && ctx.Err() == nil {
 			a.Log.Warn("could not delete old client IDs", "err", err)
+		}
+		if err := a.Store.DeleteTrapped(ctx); err != nil && ctx.Err() == nil {
+			a.Log.Warn("could not delete old honeypot hits", "err", err)
 		}
 		select {
 		case <-ctx.Done():
