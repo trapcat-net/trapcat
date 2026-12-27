@@ -60,3 +60,23 @@ func TestClientFromConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestLongerThanAsked(t *testing.T) {
+	now := time.Now()
+	day, year := now.Add(24*time.Hour), now.AddDate(1, 0, 0)
+	req := wire.BanRequest{DurationSeconds: 24 * 3600}
+	if s := longerThanAsked(req, wire.BanResult{Expires: &day}, now); s != "" {
+		t.Errorf("as asked: got %q", s)
+	}
+	if s := longerThanAsked(wire.BanRequest{}, wire.BanResult{}, now); s != "" {
+		t.Errorf("forever: got %q", s)
+	}
+	for _, end := range []*time.Time{nil, &year} {
+		if s := longerThanAsked(req, wire.BanResult{Expires: end}, now); s == "" {
+			t.Errorf("end %v: want a note", end)
+		}
+	}
+	if s := unbanWarning(wire.Ban{SameUser: []string{"203.0.113.9"}}); !strings.Contains(s, "203.0.113.9") {
+		t.Errorf("got %q", s)
+	}
+}

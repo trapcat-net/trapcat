@@ -192,3 +192,14 @@ func TestNewUserSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestUnknownSettings(t *testing.T) {
+	base := "protect:\n  - {name: a, port: 40000, protocol: udp}\n"
+	cfg, err := Load(writeFile(t, base+"detection:\n  banned_ip_block: true\n  tcp_fingerprint: true\nscorring:\n  flag_above: 1\n"))
+	if err != nil || len(cfg.Unknown) != 2 || cfg.Unknown[0] != "line 4: banned_ip_block" || cfg.Unknown[1] != "line 6: scorring" {
+		t.Fatalf("got %q %v", cfg.Unknown, err)
+	}
+	if cfg, err := Load(filepath.Join("..", "..", "configs", "trapcat.example.yaml")); err != nil || len(cfg.Unknown) != 0 {
+		t.Fatalf("example: got %q %v", cfg.Unknown, err)
+	}
+}

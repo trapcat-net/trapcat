@@ -29,6 +29,7 @@ type Ban struct {
 	Reason    string     `json:"reason"`
 	Names     []string   `json:"names"`
 	ClientIDs int        `json:"client_ids"` // how many are known
+	SameUser  []string   `json:"same_user"`  // other bans of the same person, by client ID
 	Created   time.Time  `json:"created"`
 	Expires   *time.Time `json:"expires"` // null means never
 }
@@ -51,7 +52,7 @@ type BanRequest struct {
 type BanResult struct {
 	IP      string     `json:"ip"`
 	Range   string     `json:"range"`   // what is banned: the IP, or a /64 network for IPv6
-	Expires *time.Time `json:"expires"` // null means never
+	Expires *time.Time `json:"expires"` // null means never; later than asked if there was a longer ban
 	Ignored []string   `json:"ignored"` // identifiers that could not be used, and why
 }
 

@@ -54,10 +54,11 @@ func (s *Server) bans(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := wire.Bans{Bans: make([]wire.Ban, 0, len(found))}
+	same := store.SameUser(found)
 	for _, b := range found {
 		ban := wire.Ban{
 			IP: b.IP.String(), Range: b.Range(), Reason: b.Reason, Names: append([]string{}, b.Names...),
-			ClientIDs: len(b.ClientIDs), Created: b.Created,
+			ClientIDs: len(b.ClientIDs), SameUser: append([]string{}, same[b.Range()]...), Created: b.Created,
 		}
 		if !b.Expires.IsZero() {
 			ban.Expires = &b.Expires

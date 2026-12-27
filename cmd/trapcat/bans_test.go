@@ -18,7 +18,7 @@ func TestParseDuration(t *testing.T) {
 			t.Fatalf("parseDuration(%q) = %v %v, want %v", in, got, err, want)
 		}
 	}
-	for _, bad := range []string{"x", "0d", "-1d", "-5h", "d"} {
+	for _, bad := range []string{"x", "0d", "-1d", "-5h", "d", "200000d", "2500000h"} {
 		if _, err := parseDuration(bad); err == nil {
 			t.Fatalf("parseDuration(%q) should fail", bad)
 		}
@@ -93,5 +93,29 @@ func TestIPv6BanCoversTheNetwork(t *testing.T) {
 	}
 	if _, out, _ := trapcat("explain", "2001:db8:1:2::99", "--config", cfg); !strings.Contains(out, "ALLOW") {
 		t.Fatalf("explain after unban: %q", out)
+	}
+}
+
+func TestShorterBanDoesNotReplaceALongerOne(t *testing.T) {
+	cfg := testConfig(t)
+	trapcat("ban", "203.0.113.7", "--config", cfg)
+	if _, out, _ := trapcat("ban", "203.0.113.7", "--for", "1d", "--config", cfg); !strings.Contains(out, "expires: never") || !strings.Contains(out, "already banned for longer") {
+		t.Fatalf("got %q", out)
+	}
+}
+
+func TestUnbanNamesOtherBansOfTheUser(t *testing.T) {
+	cfg := testConfig(t)
+	trapcat("ban", "203.0.113.7", "--client-id", "a1b2c3", "--config", cfg)
+	trapcat("ban", "198.51.100.1", "--client-id", "a1b2c3", "--config", cfg)
+	if _, out, _ := trapcat("unban", "203.0.113.7", "--config", cfg); !strings.Contains(out, "still banned on: 198.51.100.1") {
+		t.Fatalf("got %q", out)
+	}
+}
+
+func TestTypoInConfigIsReported(t *testing.T) {
+	cfg := testConfig(t, "  banned_ip_block: true\n")
+	if code, _, errOut := trapcat("check-config", "--config", cfg); code != 0 || !strings.Contains(errOut, "banned_ip_block is not a setting") {
+		t.Fatalf("got %d %q", code, errOut)
 	}
 }

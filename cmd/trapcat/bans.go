@@ -28,8 +28,16 @@ func parseIP(s string) (netip.Addr, error) {
 	return ip.Unmap(), nil
 }
 
+// maxBan is the longest ban with an end, 100 years. The API has the same limit.
+const maxBan = 100 * 365 * 24 * time.Hour
+
+func errTooLong(s string) error {
+	return fmt.Errorf("duration %q is too long; leave out --for to ban forever", s)
+}
+
 // parseDuration is time.ParseDuration plus a "d" suffix for days,
 // so "7d" and "36h" both work. An empty string means forever (0).
+// Longer than maxBan is refused: such an end cannot be stored.
 func parseDuration(s string) (time.Duration, error) {
 	if s == "" {
 		return 0, nil
@@ -39,11 +47,17 @@ func parseDuration(s string) (time.Duration, error) {
 		if err != nil || n <= 0 {
 			return 0, fmt.Errorf("invalid duration %q", s)
 		}
+		if n > int(maxBan/(24*time.Hour)) {
+			return 0, errTooLong(s)
+		}
 		return time.Duration(n) * 24 * time.Hour, nil
 	}
 	d, err := time.ParseDuration(s)
 	if err != nil || d <= 0 {
 		return 0, fmt.Errorf("invalid duration %q (use e.g. 30m, 12h or 7d)", s)
+	}
+	if d > maxBan {
+		return 0, errTooLong(s)
 	}
 	return d, nil
 }
@@ -93,7 +107,14 @@ func cmdBan(ctx context.Context, e env, args []string) error {
 	if err := s.AddBan(ctx, b); err != nil {
 		return err
 	}
-	fmt.Fprintf(e.stdout, "banned %s, expires: %s\n", b.Range(), formatExpiry(b))
+	saved, err := s.Ban(ctx, ip)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(e.stdout, "banned %s, expires: %s\n", saved.Range(), formatExpiry(saved))
+	if saved.Outlasts(b) {
+		fmt.Fprintln(e.stdout, "This IP was already banned for longer. To shorten a ban, unban it first.")
+	}
 	return nil
 }
 
@@ -118,6 +139,10 @@ func cmdUnban(ctx context.Context, e env, args []string) error {
 	}
 	defer func() { _ = s.Close() }()
 
+	bans, err := s.Bans(ctx)
+	if err != nil {
+		return err
+	}
 	if err := s.RemoveBan(ctx, ip); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return fmt.Errorf("%s is not banned", ip)
@@ -125,6 +150,9 @@ func cmdUnban(ctx context.Context, e env, args []string) error {
 		return err
 	}
 	fmt.Fprintf(e.stdout, "unbanned %s\n", identity.NetworkString(ip))
+	if others := store.SameUser(bans)[identity.NetworkString(ip)]; len(others) > 0 {
+		fmt.Fprintf(e.stdout, "The same user is still banned on: %s\n", strings.Join(others, ", "))
+	}
 	return nil
 }
 

@@ -41,6 +41,15 @@ func TestBan(t *testing.T) {
 	}
 }
 
+func TestBanNeverShortens(t *testing.T) {
+	m := store.NewMemory()
+	postBan(m, `{"ip":"203.0.113.7"}`, testToken)
+	rec := postBan(m, `{"ip":"203.0.113.7","duration_seconds":3600}`, testToken)
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"expires":null`) {
+		t.Fatalf("got %d %s, want the end of the longer ban", rec.Code, rec.Body)
+	}
+}
+
 func TestBanSkipsUnusableIdentifiers(t *testing.T) {
 	m := store.NewMemory()
 	rec := postBan(m, `{"ip":"203.0.113.7","identifiers":{"name":"a\nb","client_id":"unknown"}}`, testToken)

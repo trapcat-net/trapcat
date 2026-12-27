@@ -73,10 +73,35 @@ func banDetails(b wire.Ban) string {
 	if b.ClientIDs == 0 {
 		s += "\n• No client ID is known, so on a new IP only the name can be recognized."
 	}
+	if len(b.SameUser) > 0 {
+		s += "\n• The same user is also banned on: " + strings.Join(b.SameUser, ", ")
+	}
 	if b.Reason != "" {
 		s += "\n• Reason: " + b.Reason
 	}
 	return s
+}
+
+// unbanWarning is what an admin should know before unbanning.
+func unbanWarning(b wire.Ban) string {
+	s := "Trapcat also forgets the names and client IDs of this ban."
+	if len(b.SameUser) > 0 {
+		s += "\n\nThe same user stays banned until you also unban: " + strings.Join(b.SameUser, ", ")
+	}
+	return s
+}
+
+// longerThanAsked tells an admin that a ban was not shortened, or
+// returns "" if it lasts as long as asked.
+func longerThanAsked(req wire.BanRequest, res wire.BanResult, now time.Time) string {
+	if req.DurationSeconds == 0 {
+		return ""
+	}
+	end := now.Add(time.Duration(req.DurationSeconds)*time.Second + time.Minute)
+	if res.Expires != nil && !res.Expires.After(end) {
+		return ""
+	}
+	return "This IP was already banned for longer. Expires: " + expiry(res.Expires) + ".\n\nTo shorten a ban, unban it first."
 }
 
 func expiry(t *time.Time) string {

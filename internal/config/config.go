@@ -2,6 +2,7 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -27,6 +28,10 @@ type Config struct {
 	Storage   Storage   `yaml:"storage"`
 	API       API       `yaml:"api"`
 	Honeypot  Honeypot  `yaml:"honeypot"`
+
+	// Unknown lists settings in the file that trapcat does not know,
+	// usually typing mistakes. They have no effect.
+	Unknown []string `yaml:"-"`
 }
 
 // Service is one port that trapcat protects.
@@ -231,10 +236,33 @@ func Load(path string) (Config, error) {
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return cfg, fmt.Errorf("parse config %s: %w", path, err)
 	}
+	cfg.Unknown = unknownSettings(data)
 	if err := cfg.Validate(); err != nil {
 		return cfg, fmt.Errorf("invalid config %s: %w", path, err)
 	}
 	return cfg, nil
+}
+
+// unknownField is how the YAML package reports a setting it cannot place.
+var unknownField = regexp.MustCompile(`^(line \d+): field (.+) not found in type `)
+
+// unknownSettings finds settings that do not exist, such as "line 12: flag_abvoe".
+// They are not errors, because a config may be older than this build.
+func unknownSettings(data []byte) []string {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	var typeErr *yaml.TypeError
+	if !errors.As(dec.Decode(new(Config)), &typeErr) {
+		return nil
+	}
+	var out []string
+	for _, e := range typeErr.Errors {
+		// tcp_fingerprint was in the example config before Build 10.
+		if m := unknownField.FindStringSubmatch(e); m != nil && m[2] != "tcp_fingerprint" {
+			out = append(out, m[1]+": "+m[2])
+		}
+	}
+	return out
 }
 
 // Validate checks that the configuration makes sense.

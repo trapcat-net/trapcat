@@ -265,17 +265,26 @@ func (v *view) showBan() {
 			}
 		}
 		d.close()
-		v.background(func() error {
-			_, err := v.c.Ban(v.ctx, req)
+		var res wire.BanResult
+		v.background(func() (err error) {
+			res, err = v.c.Ban(v.ctx, req)
 			return err
-		}, func(err error) { v.changed("The user was not banned.", err) })
+		}, func(err error) {
+			v.changed("The user was not banned.", err)
+			if err != nil {
+				return
+			}
+			if note := longerThanAsked(req, res, time.Now()); note != "" {
+				tk.MessageBox(tk.Title("Trapcat"), tk.Msg("The user stays banned for longer."), tk.Detail(note))
+			}
+		})
 		return nil
 	})
 }
 
 func (v *view) doUnban() {
 	b, ok := v.selectedBan()
-	if !ok || !ask("Unban "+banRange(b)+"?", "Trapcat also forgets the names and client IDs of this ban.") {
+	if !ok || !ask("Unban "+banRange(b)+"?", unbanWarning(b)) {
 		return
 	}
 	v.background(func() error { return v.c.Unban(v.ctx, b.IP) },
@@ -322,7 +331,7 @@ func newTable(parent *tk.TFrameWidget, columns []column, onSelect func()) *table
 	return t
 }
 
-// fill shows rows and keeps the selection. It does nothing if they are
+// fill shows rows and keeps the selection and what the admin scrolled to. It does nothing if they are
 // already shown, so the list does not jump while an admin reads it.
 func (t *table) fill(rows []row) {
 	if slices.EqualFunc(t.rows, rows, func(a, b row) bool {
@@ -330,7 +339,10 @@ func (t *table) fill(rows []row) {
 	}) {
 		return
 	}
-	keep := t.selected()
+	keep, top := t.selected(), t.top()
+	if len(t.rows) > 0 && top == t.rows[0].id {
+		top = "" // not scrolled: show what is new
+	}
 	for _, r := range t.rows {
 		t.tree.Delete(r.id)
 	}
@@ -341,6 +353,21 @@ func (t *table) fill(rows []row) {
 	if slices.ContainsFunc(rows, func(r row) bool { return r.id == keep }) {
 		t.tree.Selection("set", keep)
 	}
+	if slices.ContainsFunc(rows, func(r row) bool { return r.id == top }) {
+		// Coming from below, Tk stops as soon as the row is at the top.
+		t.tree.See(rows[len(rows)-1].id)
+		t.tree.See(top)
+	}
+}
+
+// top returns the first row that can be seen, or "" if there is none.
+func (t *table) top() string {
+	for y := 0; y < 60; y += 4 { // the heading is above the rows
+		if id := t.tree.IdentifyItem(4, y); id != "" {
+			return id
+		}
+	}
+	return ""
 }
 
 func (t *table) selected() string {

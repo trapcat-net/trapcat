@@ -137,6 +137,9 @@ func loadConfig(fs *flag.FlagSet, path *string, args []string, want int) (config
 		return config.Config{}, nil, errUsage
 	}
 	cfg, err := config.Load(*path)
+	for _, u := range cfg.Unknown {
+		fmt.Fprintf(fs.Output(), "warning: %s, %s is not a setting and has no effect; is it a typo?\n", *path, safe(u))
+	}
 	return cfg, pos, err
 }
 

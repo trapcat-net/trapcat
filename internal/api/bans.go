@@ -22,6 +22,7 @@ const (
 // Store is the part of store.Store that the API needs.
 type Store interface {
 	AddBan(ctx context.Context, b store.Ban) error
+	Ban(ctx context.Context, ip netip.Addr) (store.Ban, error)
 	RemoveBan(ctx context.Context, ip netip.Addr) error
 	Bans(ctx context.Context) ([]store.Ban, error)
 	Revision(ctx context.Context) (int64, error)
@@ -78,6 +79,10 @@ func (s *Server) addBan(ctx context.Context, req wire.BanRequest) (wire.BanResul
 	}
 	s.Log.InfoContext(ctx, "banned through the API", "ip", b.IP, "reason", b.Reason, "ignored", ignored)
 
+	// The ban lasts longer than asked if there was a longer one.
+	if saved, err := s.Store.Ban(ctx, b.IP); err == nil {
+		b = saved
+	}
 	resp := wire.BanResult{IP: b.IP.String(), Range: b.Range(), Ignored: ignored}
 	if !b.Expires.IsZero() {
 		expires := b.Expires.UTC().Truncate(time.Second)
