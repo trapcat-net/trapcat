@@ -22,6 +22,7 @@ go.work.sum
 # Local config and data (never commit real data)
 /config.yaml
 *.db
+*.bak
 .env
 
 # Editors / OS

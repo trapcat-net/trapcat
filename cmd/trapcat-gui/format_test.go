@@ -19,6 +19,15 @@ func TestRowsMatchColumns(t *testing.T) {
 	}
 }
 
+func TestTrustedRow(t *testing.T) {
+	if n := len(trustedRow(wire.Trusted{})); n != len(trustedColumns) {
+		t.Fatalf("%d cells for %d columns", n, len(trustedColumns))
+	}
+	if got := trustedDetails(wire.Trusted{Name: "Tom", Note: "brother"}); !strings.Contains(got, "by name and IP") || !strings.HasSuffix(got, "Note: brother") {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestDurationsAreComplete(t *testing.T) {
 	for _, n := range durationNames {
 		if _, ok := durationDays[n]; !ok {

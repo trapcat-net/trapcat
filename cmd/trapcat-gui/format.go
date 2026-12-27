@@ -43,6 +43,9 @@ func result(action string) string {
 
 func attemptDetails(a wire.Attempt) string {
 	first := fmt.Sprintf("%s: %d of 100 points. First seen %s.", result(a.Action), a.Score, a.First.Local().Format(timeFormat))
+	if a.Code != "" {
+		first += " Appeal code: " + a.Code + "."
+	}
 	return first + "\n• " + strings.Join(a.Reasons, "\n• ")
 }
 
@@ -78,6 +81,45 @@ func banDetails(b wire.Ban) string {
 	}
 	if b.Reason != "" {
 		s += "\n• Reason: " + b.Reason
+	}
+	return s
+}
+
+var trustedColumns = []column{
+	{"Name", 180}, {"IP Address", 180}, {"Recognized By", 150}, {"Trusted Since", 125}, {"Note", 170},
+}
+
+func trustedRow(t wire.Trusted) []string {
+	return []string{orDash(t.Name), orDash(t.IP), recognizedBy(t), t.Created.Local().Format(timeFormat), t.Note}
+}
+
+func recognizedBy(t wire.Trusted) string {
+	if t.ClientID {
+		return "Client ID"
+	}
+	return "Name and IP"
+}
+
+func trustedName(t wire.Trusted) string {
+	switch {
+	case t.Name != "":
+		return t.Name
+	case t.IP != "":
+		return t.IP
+	default:
+		return "this user"
+	}
+}
+
+func trustedDetails(t wire.Trusted) string {
+	s := trustedName(t) + " has been trusted since " + t.Created.Local().Format(timeFormat) + "."
+	if t.ClientID {
+		s += "\n• Recognized by their client ID, on any IP."
+	} else {
+		s += "\n• Recognized by name and IP until Trapcat sees their client ID."
+	}
+	if t.Note != "" {
+		s += "\n• Note: " + t.Note
 	}
 	return s
 }

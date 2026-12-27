@@ -34,6 +34,9 @@
 #if !defined TRAPCAT_MESSAGE
 	#define TRAPCAT_MESSAGE		"You cannot join this server."
 #endif
+#if !defined TRAPCAT_APPEAL
+	#define TRAPCAT_APPEAL		"To appeal, give an admin this code:"	// "" = do not show it
+#endif
 #if !defined TRAPCAT_TIMEOUT
 	#define TRAPCAT_TIMEOUT		(2000)	// ms to wait for an answer
 #endif
@@ -60,6 +63,8 @@ forward Trapcat_OnList(index, status, data[]);
 forward Trapcat_OnTimeout(index);
 forward Trapcat_Sync();
 forward Trapcat_Kick(playerid, start);
+
+static stock const Trapcat_Appeal[] = TRAPCAT_APPEAL;
 
 static stock
 	bool:Trapcat_Ready,
@@ -323,12 +328,17 @@ public Trapcat_OnAnswer(index, status, data[])
 	new playerid = index % MAX_PLAYERS, number = index / MAX_PLAYERS;
 	if (!IsPlayerConnected(playerid) || number < Trapcat_Start[playerid]) return 1;
 
-	new action, score;
+	new action, score, code[16];
 	if (status == 200)
 	{
 		if (!strcmp(data, "allow ", false, 6)) action = TRAPCAT_ALLOW, score = strval(data[6]);
 		else if (!strcmp(data, "flag ", false, 5)) action = TRAPCAT_FLAG, score = strval(data[5]);
-		else if (!strcmp(data, "block ", false, 6)) action = TRAPCAT_BLOCK, score = strval(data[6]);
+		else if (!strcmp(data, "block ", false, 6))
+		{
+			action = TRAPCAT_BLOCK, score = strval(data[6]);
+			// Behind the score, if Trapcat remembers the attempt.
+			Trapcat_Word(data, Trapcat_Word(data, 6, code, sizeof (code)), code, sizeof (code));
+		}
 	}
 	if (!action)
 	{
@@ -339,7 +349,7 @@ public Trapcat_OnAnswer(index, status, data[])
 	// An answer that comes after the timeout still counts.
 	if (number == Trapcat_Waiting[playerid]) Trapcat_Waiting[playerid] = 0;
 	if (number == Trapcat_Last[playerid]) Trapcat_Unchecked[playerid] = false;
-	Trapcat_Result(playerid, action, score);
+	Trapcat_Result(playerid, action, score, code);
 	return 1;
 }
 
@@ -363,12 +373,18 @@ static stock Trapcat_NoAnswer(playerid)
 	else Trapcat_Result(playerid, TRAPCAT_NO_ANSWER, 0);
 }
 
-static stock Trapcat_Result(playerid, action, score)
+static stock Trapcat_Result(playerid, action, score, const code[] = "")
 {
 	if (Trapcat_Kicking[playerid]) return;
 	if (CallLocalFunction("OnTrapcatResult", "iii", playerid, action, score) || action != TRAPCAT_BLOCK) return;
 	if (!IsPlayerConnected(playerid) || Trapcat_Kicking[playerid]) return;
 	SendClientMessage(playerid, 0xFF6347FF, TRAPCAT_MESSAGE);
+	if (code[0] && Trapcat_Appeal[0])
+	{
+		new line[144];
+		format(line, sizeof (line), "%s %s", Trapcat_Appeal, code);
+		SendClientMessage(playerid, 0xFF6347FF, line);
+	}
 	Trapcat_KickSoon(playerid);
 }
 

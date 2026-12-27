@@ -58,10 +58,22 @@ public OnTrapcatResult(playerid, action, score)
 It runs for each check: when a player joins, and again after the login. Do not
 tell players their score. It would help a banned one find out what to change.
 
+## Appeals
+
+A blocked player also sees a code, such as `K7M-4QX`. An admin can look it up with
+`trapcat appeal K7M-4QX` or in the admin window, see why the player was blocked, and let
+them in from then on. Say where to send it with a define before the include:
+
+```pawn
+#define TRAPCAT_APPEAL "Blocked by mistake? Post this code on our website:"
+```
+
+Set it to `""` to show no code.
+
 ## When Trapcat is down
 
 - The include keeps a copy of the banned IPs, updated every 30 seconds, and
-  kicks players on it. The copy is lost when the game server restarts.
+  kicks players on it, without a code and even if they are trusted. The copy is lost when the game server restarts.
 - Everybody else gets in, and is checked as soon as Trapcat is back.
 - Bans from `Trapcat_Ban` are kept, up to 16, and sent when Trapcat is back. They
   are lost if the game server restarts first.
@@ -74,5 +86,5 @@ tell players their score. It would help a banned one find out what to change.
 - `HTTP()` sends the token without encryption. Keep Trapcat on the same machine,
   or in a private network.
 - To change a setting, define it before the include, such as
-  `#define TRAPCAT_MESSAGE "Banned. Appeal on our website."` The settings are at the
+  `#define TRAPCAT_MESSAGE "You are banned from this server."` The settings are at the
   top of `trapcat.inc`.

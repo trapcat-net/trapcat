@@ -27,7 +27,12 @@ type Store interface {
 	Bans(ctx context.Context) ([]store.Ban, error)
 	Revision(ctx context.Context) (int64, error)
 	Attempt(ctx context.Context, id int64) (store.Attempt, error)
+	AttemptByCode(ctx context.Context, code string) (store.Attempt, error)
 	Attempts(ctx context.Context, limit int) ([]store.Attempt, error)
+	BanByClientID(ctx context.Context, id identity.ClientID) (store.Ban, error)
+	AddTrusted(ctx context.Context, t store.Trusted) error
+	TrustedUsers(ctx context.Context) ([]store.Trusted, error)
+	RemoveTrusted(ctx context.Context, id int64) error
 }
 
 // ban bans a user by IP, name and client ID.

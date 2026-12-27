@@ -17,6 +17,7 @@ import (
 // SQLite is a Store backed by a local SQLite database file. Several
 // trapcat processes (the agent and CLI commands) can use the same file.
 type SQLite struct {
+	path  string
 	db    *sql.DB // for writing
 	reads *sql.DB // never waits for db, so a flood of writes does not slow down decisions
 	now   func() time.Time
@@ -26,7 +27,8 @@ type SQLite struct {
 const maxReaders = 4
 
 // OpenSQLite opens or creates the database at path and brings its
-// schema up to date. The parent directory is created if needed.
+// schema up to date, after copying it to a backup file next to it. The
+// parent directory is created if needed.
 func OpenSQLite(ctx context.Context, path string) (*SQLite, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return nil, fmt.Errorf("create storage directory: %w", err)
@@ -43,6 +45,18 @@ func OpenSQLite(ctx context.Context, path string) (*SQLite, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
+	var version int
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("open %s: %w", path, err)
+	}
+	if version > 0 && version < len(migrations) {
+		if err := backup(ctx, db, path, version); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("back up %s before updating it: %w", path, err)
+		}
+	}
+	deleteOldBackups(path, time.Now().Add(-keepBackups))
 	if err := migrate(ctx, db, migrations); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("open %s: %w", path, err)
@@ -54,7 +68,7 @@ func OpenSQLite(ctx context.Context, path string) (*SQLite, error) {
 	}
 	reads.SetMaxOpenConns(maxReaders)
 	reads.SetMaxIdleConns(maxReaders)
-	return &SQLite{db: db, reads: reads, now: time.Now}, nil
+	return &SQLite{path: path, db: db, reads: reads, now: time.Now}, nil
 }
 
 func toUnix(t time.Time) sql.NullInt64 {
@@ -107,9 +121,15 @@ func (s *SQLite) AddBan(ctx context.Context, b Ban) error {
 		if err := addIdentity(ctx, tx, ip, kindName, n, b.Expires); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM trusted WHERE name = ? AND ip = ?`, n, ip); err != nil {
+			return err
+		}
 	}
 	for _, id := range b.ClientIDs {
 		if err := addIdentity(ctx, tx, ip, kindClientID, string(id), b.Expires); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM trusted WHERE client_id = ?`, string(id)); err != nil {
 			return err
 		}
 	}

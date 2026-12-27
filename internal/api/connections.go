@@ -35,6 +35,7 @@ type connectionResponse struct {
 	Action  string           `json:"action"` // allow, flag or block
 	Score   int              `json:"score"`
 	Signals []signalResponse `json:"signals"`
+	Code    string           `json:"code,omitempty"` // only for block: lets the user appeal
 }
 
 type signalResponse struct {
@@ -54,7 +55,7 @@ func (s *Server) connection(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, status, err.Error())
 		return
 	}
-	resp := connectionResponse{Action: d.Action.String(), Score: d.Score, Signals: []signalResponse{}}
+	resp := connectionResponse{Action: d.Action.String(), Score: d.Score, Signals: []signalResponse{}, Code: d.Code}
 	for _, sig := range d.Signals {
 		resp.Signals = append(resp.Signals, signalResponse{Name: sig.Name, Weight: sig.Weight, Reason: sig.Reason})
 	}

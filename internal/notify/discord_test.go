@@ -90,6 +90,7 @@ func TestDiscordMessage(t *testing.T) {
 	h := &hook{}
 	d := start(t, h, slog.New(slog.DiscardHandler))
 	ev, dec := blocked("203.0.113.44", "@everyone **boss** [click](http://x)")
+	dec.Code = "K7M-4QX"
 	if err := d.Notify(context.Background(), ev, dec); err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +110,7 @@ func TestDiscordMessage(t *testing.T) {
 	if bytes.Contains(all, []byte("raw-client-id")) {
 		t.Fatal("the client ID must never be sent")
 	}
-	if e.Fields[0].Value != "203.0.113.44" || !strings.Contains(e.Fields[2].Value, "+90") {
+	if len(e.Fields) != 4 || e.Fields[3].Value != "K7M-4QX" || e.Fields[0].Value != "203.0.113.44" || !strings.Contains(e.Fields[2].Value, "+90") {
 		t.Fatalf("fields: %+v", e.Fields)
 	}
 }

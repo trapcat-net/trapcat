@@ -83,6 +83,24 @@ same visit), at most 10,000 rows are kept, and rows
 older than `storage.keep_attempts_days` are deleted every hour. Client IDs are
 stored as hashes, as in bans.
 
+Each attempt has a random appeal code of six characters. A blocked user is told the code,
+and an admin finds the attempt with it. It holds no information itself, and only works as
+long as the attempt is kept.
+
+## Trusted users
+
+An admin can vouch for a user, typically after an appeal. All signals of that user are then
+replaced by one called `trusted`, with weight 0. Only `banned_client_id` is stronger.
+
+- If the client ID is known, it alone decides who the trusted user is.
+- A service may ask before the login, without a client ID. Then the exact name together
+  with the IP (for IPv6 the `/64`) stands in for it. Somebody on the same IP who takes that
+  name gets to the login, but not past it with another account.
+- A user trusted without a client ID gets the first one seen with that name and IP.
+- Banning the client ID, or the name on that IP, ends the trust.
+
+Trapcat keeps the hashed client ID, IP and name of trusted users until they are removed.
+
 ## Storage
 
 Bans live in one SQLite file (`storage.path`). The agent and CLI commands
@@ -91,6 +109,17 @@ connection without restarting the agent. The schema version is kept in
 SQLite's `user_version`; migrations run on start, and a database written by
 a newer build is refused rather than modified. Reading uses its own connections, so
 decisions do not wait while something is written.
+
+Before a migration, the database is copied next to it, as `trapcat.db.schema-6.bak` for
+one with schema 6. Without that copy the migration does not run. To go back to the build
+before:
+
+1. Stop Trapcat.
+2. Delete the database and the files ending in `-wal` and `-shm` next to it.
+3. Rename the `.bak` file to the name of the database, and start the older build.
+
+Changes made since the update are lost. Backups hold data about users like the database
+does, so they are deleted after 30 days.
 
 A ban is never shortened by banning the same IP again. Each name and client ID in it has
 its own end, because people who share an IP can be banned for different times.

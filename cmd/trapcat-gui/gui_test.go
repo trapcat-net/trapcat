@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/trapcat-net/trapcat/internal/client"
 	"github.com/trapcat-net/trapcat/internal/identity"
 	"github.com/trapcat-net/trapcat/internal/store"
+	"github.com/trapcat-net/trapcat/internal/wire"
 )
 
 // The window test opens real windows, so it only runs when asked:
@@ -57,7 +59,7 @@ func demoStore() *store.Memory {
 	id, _ := identity.ParseClientID("a1b2c3")
 	add := func(ip, name, action string, score, tries int, ago time.Duration, reasons ...string) {
 		for range tries {
-			_ = m.RecordAttempt(ctx, store.Attempt{
+			_, _ = m.RecordAttempt(ctx, store.Attempt{
 				IP: netip.MustParseAddr(ip), Service: "game-server", Name: name, ClientID: id,
 				Action: action, Score: score, Reasons: reasons, Last: now.Add(-ago),
 			})
@@ -186,5 +188,48 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 		return err
 	}
 	snap("bans")
+
+	// A blocked user appeals and is trusted.
+	attempts, err := m.Attempts(context.Background(), 10)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(attempts, func(a store.Attempt) bool { return a.Name == "" })
+	_, _ = m.RecordAttempt(context.Background(), store.Attempt{IP: attempts[i].IP, Name: "Brother", Action: "block", Score: 85, Last: time.Now()})
+	attempts, _ = m.Attempts(context.Background(), 10)
+	brother := attempts[0]
+	if err := onTk(func() error { a.view.showAppeal(); return nil }); err != nil {
+		return err
+	}
+	snap("appeal")
+	found, err := c.AttemptByCode(context.Background(), brother.Code)
+	if err != nil {
+		return err
+	}
+	if err := onTk(func() error { a.view.askTrust(found, attemptDetails(found)); return nil }); err != nil {
+		return err
+	}
+	snap("trust")
+	if err := c.Trust(context.Background(), wire.TrustRequest{AttemptID: found.ID, Note: "Tom's brother"}); err != nil {
+		return err
+	}
+	if err := onTk(func() error { a.view.tabs.Select(a.view.tabs.Tabs()[2]); a.view.refresh(); return nil }); err != nil {
+		return err
+	}
+	if err := eventually(func() error {
+		v := a.view
+		if n := len(v.trustedTable.rows); n != 1 {
+			return fmt.Errorf("want 1 trusted user, got %d", n)
+		}
+		v.trustedTable.tree.Selection("set", v.trustedTable.rows[0].id)
+		v.selected()
+		if text := strings.Join(v.details.Get("1.0", "end"), ""); !strings.Contains(text, "Brother has been trusted") {
+			return fmt.Errorf("details show %q", text)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	snap("trusted")
 	return onTk(func() error { a.showStart(); return nil })
 }

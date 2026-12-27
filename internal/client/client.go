@@ -81,6 +81,40 @@ func (c *Client) Attempts(ctx context.Context, limit int) ([]wire.Attempt, error
 	return out.Attempts, err
 }
 
+// AttemptByCode returns the attempt with an appeal code.
+func (c *Client) AttemptByCode(ctx context.Context, code string) (wire.Attempt, error) {
+	var out wire.Attempts
+	if err := c.do(ctx, http.MethodGet, "/v1/attempts?code="+url.QueryEscape(code), nil, &out); err != nil {
+		return wire.Attempt{}, err
+	}
+	// Agents before Build 13 ignore the code and answer with all attempts.
+	if len(out.Attempts) != 1 || out.Attempts[0].Code == "" {
+		return wire.Attempt{}, errors.New("this trapcat has no appeal codes; update it to Build 13 or newer")
+	}
+	return out.Attempts[0], nil
+}
+
+// Trusted returns the users whom an admin vouches for.
+func (c *Client) Trusted(ctx context.Context) ([]wire.Trusted, error) {
+	var out wire.TrustedUsers
+	err := c.do(ctx, http.MethodGet, "/v1/trusted", nil, &out)
+	var status *statusError
+	if errors.As(err, &status) && status.code == http.StatusNotFound {
+		return nil, nil // an agent before Build 13
+	}
+	return out.Trusted, err
+}
+
+// Trust vouches for a user.
+func (c *Client) Trust(ctx context.Context, req wire.TrustRequest) error {
+	return c.do(ctx, http.MethodPost, "/v1/trusted", req, nil)
+}
+
+// Untrust stops vouching for a user.
+func (c *Client) Untrust(ctx context.Context, id int64) error {
+	return c.do(ctx, http.MethodDelete, fmt.Sprintf("/v1/trusted/%d", id), nil, nil)
+}
+
 // Bans returns the active bans.
 func (c *Client) Bans(ctx context.Context) ([]wire.Ban, error) {
 	var out wire.Bans
@@ -99,6 +133,14 @@ func (c *Client) Ban(ctx context.Context, req wire.BanRequest) (wire.BanResult, 
 func (c *Client) Unban(ctx context.Context, ip string) error {
 	return c.do(ctx, http.MethodDelete, "/v1/bans/"+url.PathEscape(ip), nil, nil)
 }
+
+// statusError is an answer that is not a success.
+type statusError struct {
+	code int
+	text string
+}
+
+func (e *statusError) Error() string { return e.text }
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
 	var body io.Reader
@@ -127,9 +169,9 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
 		var e wire.Error
 		if json.NewDecoder(data).Decode(&e) == nil && e.Error != "" {
-			return errors.New(e.Error)
+			return &statusError{resp.StatusCode, e.Error}
 		}
-		return fmt.Errorf("unexpected answer from %s: %s", c.Host(), resp.Status)
+		return &statusError{resp.StatusCode, fmt.Sprintf("unexpected answer from %s: %s", c.Host(), resp.Status)}
 	case out == nil:
 		return nil
 	}

@@ -4,6 +4,14 @@ Each release is a numbered build, from Build 1 on. Codenames span many builds: *
 
 ## Build 13 · Paw
 
+For players who are blocked by mistake.
+
+### Features
+
+- **Appeal codes:** a blocked user gets a short random code, such as `K7M-4QX`, to give to an admin. `trapcat appeal CODE` or **Appeal Code** in the admin window shows who they are and why they were blocked. The code tells the user nothing about the reasons. It is in the API answer, in the Discord message, and shown to players by `trapcat.inc`
+- **Trusted users:** `trapcat trust CODE` or **Trust** in the admin window lets a user in from now on, for example the brother of a banned player on the same IP. Trust belongs to an account and never to an IP alone, and a ban on that account is always stronger. `trapcat trusted` lists them and `trapcat untrust ID` removes one
+- **Automatic backup:** Trapcat copies its database before an update changes it, and does not start if that fails. The backup is next to the database, ends in `.bak`, and is deleted after 30 days. See [how to go back](https://github.com/trapcat-net/trapcat/blob/main/docs/architecture.md#storage)
+
 ### Changes
 
 - **The honeypot no longer bans.** Somebody who knew your honeypot port could trick honest users into connecting to it, for example with a hidden link on a web page, and get them banned. A hit now adds +20 to the score and never flags or blocks on its own, not even with `detection.banned_ip_blocks: true`. It is also left out of the ban list that services copy. See [docs/honeypot.md](https://github.com/trapcat-net/trapcat/blob/main/docs/honeypot.md)
@@ -13,7 +21,9 @@ Each release is a numbered build, from Build 1 on. Codenames span many builds: *
 ### Notes
 
 - Existing honeypot bans are converted when Trapcat starts, and keep their end. They disappear from the list of bans. A ban that also has a name or client ID stays a ban
-- After this update the database cannot be opened by Build 12 or older. Copy the file at `storage.path` first if you may want to go back
+- After this update the database cannot be opened by Build 12 or older. To go back, use the backup that Trapcat makes when it first starts with this build
+- Appeal codes need the new `trapcat.inc`. The one from Build 11 or 12 keeps working without them
+- The simple API now adds the code behind the score: `block 85 K7M-4QX`. If you wrote your own client for it, check that it can handle this
 
 ## Build 12 · Paw
 

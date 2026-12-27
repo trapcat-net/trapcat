@@ -41,7 +41,7 @@ const (
 
 // Store is what the honeypot needs to remember attackers.
 type Store interface {
-	RecordAttempt(ctx context.Context, a store.Attempt) error
+	RecordAttempt(ctx context.Context, a store.Attempt) (string, error)
 	AddTrapped(ctx context.Context, t store.Trapped) error
 }
 
@@ -138,7 +138,7 @@ func (s *Server) trap(ctx context.Context, ip netip.Addr) {
 	}
 	now := time.Now()
 	reason := fmt.Sprintf("connected to the honeypot on port %d", s.port)
-	if err := s.Store.RecordAttempt(ctx, store.Attempt{
+	if _, err := s.Store.RecordAttempt(ctx, store.Attempt{
 		IP: ip, Service: Service, Action: "block", Score: 100, Reasons: []string{reason}, Last: now,
 	}); err != nil && ctx.Err() == nil {
 		s.Log.WarnContext(ctx, "honeypot: could not record the hit", "ip", ip, "err", err)

@@ -85,7 +85,8 @@ func identifiers(form url.Values) map[string]string {
 	return ids
 }
 
-// simpleConnection answers with the action and the score, like "block 85".
+// simpleConnection answers with the action and the score, and an appeal
+// code if there is one, like "block 85 K7M-4QX".
 func (s *Server) simpleConnection(w http.ResponseWriter, r *http.Request, form url.Values) {
 	d, status, err := s.judge(r.Context(), connectionRequest{
 		IP: form.Get("ip"), Service: form.Get("service"), Identifiers: identifiers(form),
@@ -94,7 +95,7 @@ func (s *Server) simpleConnection(w http.ResponseWriter, r *http.Request, form u
 		s.writeText(w, status, "error: "+err.Error())
 		return
 	}
-	s.writeText(w, http.StatusOK, fmt.Sprintf("%s %d", d.Action, d.Score))
+	s.writeText(w, http.StatusOK, strings.TrimSpace(fmt.Sprintf("%s %d %s", d.Action, d.Score, d.Code)))
 }
 
 // simpleBan bans a user and answers "ok".

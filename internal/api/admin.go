@@ -19,7 +19,8 @@ const (
 	maxAttempts     = 1000
 )
 
-// attempts lists the users who were flagged or blocked, newest first.
+// attempts lists the users who were flagged or blocked, newest first, or
+// only the one with an appeal code.
 func (s *Server) attempts(w http.ResponseWriter, r *http.Request) {
 	limit := defaultAttempts
 	if raw := r.URL.Query().Get("limit"); raw != "" {
@@ -30,7 +31,21 @@ func (s *Server) attempts(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	found, err := s.Store.Attempts(r.Context(), limit)
+	var (
+		found []store.Attempt
+		err   error
+	)
+	if code := r.URL.Query().Get("code"); code != "" {
+		var one store.Attempt
+		one, err = s.Store.AttemptByCode(r.Context(), code)
+		if errors.Is(err, store.ErrNotFound) {
+			s.writeError(w, http.StatusNotFound, "there is no attempt with this code; it may be too old")
+			return
+		}
+		found = []store.Attempt{one}
+	} else {
+		found, err = s.Store.Attempts(r.Context(), limit)
+	}
 	if err != nil {
 		s.storeError(w, r, err)
 		return
@@ -39,7 +54,7 @@ func (s *Server) attempts(w http.ResponseWriter, r *http.Request) {
 	for _, a := range found {
 		resp.Attempts = append(resp.Attempts, wire.Attempt{
 			ID: a.ID, IP: a.IP.String(), Service: a.Service, Name: a.Name, Action: a.Action, Score: a.Score,
-			Reasons: append([]string{}, a.Reasons...), First: a.First, Last: a.Last, Tries: a.Tries,
+			Reasons: append([]string{}, a.Reasons...), First: a.First, Last: a.Last, Tries: a.Tries, Code: a.Code,
 		})
 	}
 	s.writeJSON(w, http.StatusOK, resp)

@@ -64,7 +64,8 @@ Answer:
   "signals": [
     {"name": "banned_ip", "weight": 60, "reason": "IP 203.0.113.7 is on the ban list (ban evasion)"},
     {"name": "vpn", "weight": 25, "reason": "IP 203.0.113.7 is on the vpn list"}
-  ]
+  ],
+  "code": "K7M-4QX"
 }
 ```
 
@@ -76,6 +77,11 @@ Answer:
 
 Do not show `signals` to the user: they tell a banned user what to change.
 
+`code` is only there for `block`. Do show it to the user: they can give it to an admin
+to appeal, and it says nothing about the reasons. The admin looks it up with
+`trapcat appeal CODE` or in the admin window. It is missing if
+`storage.keep_attempts_days` is 0, because Trapcat then remembers no attempts.
+
 ### Errors
 
 Errors look like `{"error": "what went wrong"}`.
@@ -84,7 +90,8 @@ Errors look like `{"error": "what went wrong"}`.
 |---|---|
 | 400 | The request is wrong; the message says which field |
 | 401 | The token is missing or wrong |
-| 404 | There is no such ban or attempt |
+| 404 | There is no such ban, attempt or trusted user |
+| 409 | The user cannot be trusted, because they are banned themselves |
 | 413 | The request is larger than 16 KiB |
 | 500 | Trapcat could not judge the connection, for example because its database cannot be read, or could not save the ban; see its log |
 
@@ -148,19 +155,44 @@ IP and for each name and client ID on its own, because several people can share 
 ## GET /v1/attempts
 
 Users who were flagged or blocked, newest first. `?limit=` sets how many, from
-1 to 1000 (default 200).
+1 to 1000 (default 200). `?code=` returns only the attempt with this appeal code,
+or status 404.
 
 ```json
 {"attempts": [{
   "id": 12, "ip": "203.0.113.7", "service": "game-server", "name": "Tom",
   "action": "flag", "score": 60, "reasons": ["IP 203.0.113.7 is on the ban list"],
-  "first": "2026-12-25T12:00:00Z", "last": "2026-12-25T12:05:00Z", "tries": 3
+  "first": "2026-12-25T12:00:00Z", "last": "2026-12-25T12:05:00Z", "tries": 3, "code": "K7M-4QX"
 }]}
 ```
 
 The same user on the same IP and service is one attempt; `tries` counts them,
 and `action`, `score` and `reasons` are those of the last try. Client IDs are
 never returned.
+
+## Trusted users
+
+Users whom an admin vouches for. For them Trapcat answers `allow`, unless their own
+client ID is banned.
+
+`GET /v1/trusted` lists them. `client_id` says whether it is known. Until then the user
+is recognized by the same name on the same IP.
+
+```json
+{"trusted": [{
+  "id": 3, "ip": "203.0.113.7", "name": "Brother", "client_id": true,
+  "note": "Tom's brother", "created": "2026-12-27T12:00:00Z"
+}]}
+```
+
+`POST /v1/trusted` adds one and answers with status 204. Send `attempt_id` to trust the
+user of an attempt, or `client_id` and optionally `name`. `note` is optional.
+
+```json
+{"attempt_id": 12, "note": "Tom's brother"}
+```
+
+`DELETE /v1/trusted/{id}` stops trusting a user and answers with status 204.
 
 ## GET /v1/bans
 
@@ -194,12 +226,12 @@ normal form (`application/x-www-form-urlencoded`) with the token as the field
 ```console
 $ curl -s http://127.0.0.1:8787/v1/simple/connection \
     -d "token=$TRAPCAT_TOKEN" -d ip=203.0.113.7 -d name=Tom -d client_id=1234
-block 85
+block 85 K7M-4QX
 ```
 
 | Request | Fields besides `token` | Answer |
 |---|---|---|
-| `POST /v1/simple/connection` | `ip`, `service`, `name`, `client_id` | `allow`, `flag` or `block`, then the score |
+| `POST /v1/simple/connection` | `ip`, `service`, `name`, `client_id` | `allow`, `flag` or `block`, then the score, and for `block` the appeal code if there is one |
 | `POST /v1/simple/ban` | `ip`, `reason`, `duration_seconds`, `name`, `client_id` | `ok`, with status 201 |
 | `POST /v1/simple/bans` | `version`, `offset`, `limit` (1 to 1000, default 50) | The ban list, in pages |
 

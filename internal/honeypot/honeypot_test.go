@@ -23,11 +23,11 @@ type recorder struct {
 	trapped  []store.Trapped
 }
 
-func (r *recorder) RecordAttempt(_ context.Context, a store.Attempt) error {
+func (r *recorder) RecordAttempt(_ context.Context, a store.Attempt) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.attempts = append(r.attempts, a)
-	return nil
+	return "", nil
 }
 
 func (r *recorder) AddTrapped(_ context.Context, t store.Trapped) error {

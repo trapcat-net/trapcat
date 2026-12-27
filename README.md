@@ -51,6 +51,11 @@ The example config stores its data in `/var/lib/trapcat/`. For local testing, po
 | `trapcat ban IP [--name NAME] [--client-id ID] [--reason TEXT] [--for 7d]` | Ban a user, forever or for a while |
 | `trapcat unban IP` | Lift a ban |
 | `trapcat bans` | List active bans |
+| `trapcat appeal CODE` | Show why the user with this appeal code was blocked |
+| `trapcat trust CODE [--note TEXT]` | Let this user in from now on |
+| `trapcat trust --client-id ID [--name NAME] [--note TEXT]` | The same for a user who was not blocked |
+| `trapcat trusted` | List trusted users |
+| `trapcat untrust ID` | Stop trusting a user |
 | `trapcat explain IP [--service NAME] [--name NAME] [--client-id ID]` | Show the risk score and the reason behind it, without blocking |
 | `trapcat lists` | Show the VPN, datacenter and Tor lists and when they were updated |
 | `trapcat lists update` | Download the latest lists |
@@ -115,9 +120,31 @@ Signals:
 
 This only flags, because honest people can be new too. It needs client IDs from your service and starts after a week of learning who your regulars are. For that, Trapcat keeps a hash of each client ID and the dates of the first and last visit, and no IP or name; `storage.keep_seen_days: 0` turns it off. See [docs/architecture.md](docs/architecture.md#new-users).
 
+## Wrongly blocked? Appeal codes and trusted users
+
+Brothers share an IP, and honest people use VPNs. When Trapcat blocks somebody, it gives them a short code to show an admin. It is random and does not tell them why they were blocked.
+
+```console
+$ trapcat appeal K7M-4QX
+Name:      Brother
+IP:        203.0.113.7
+Service:   game-server
+Decision:  BLOCK, 85 / 100
+Tries:     2, last on 2026-12-27 14:24 UTC
+
+Reasons:
+  IP 203.0.113.7 is on the ban list (cheating)
+  IP 203.0.113.7 is on the vpn list
+
+To let them in from now on: trapcat trust K7M-4QX
+```
+
+- **Trust belongs to an account**, never to an IP alone. Until Trapcat has seen the user's client ID, it recognizes them by their exact name on the same IP.
+- **A ban on the user's own client ID is stronger than trust**, so a mistake does not let a banned account in.
+
 ## Admin window
 
-`trapcat-gui` shows admins who tried to get in and why, and can ban and unban. It is a separate, small program for Windows, Linux and macOS.
+`trapcat-gui` shows admins who tried to get in and why, and can ban, unban, trust users and look up appeal codes. It is a separate, small program for Windows, Linux and macOS.
 
 <p align="center"><img src="assets/gui.png" alt="The Trapcat admin window with a list of users who tried to get in" width="720"></p>
 
@@ -133,7 +160,7 @@ actions:
     discord_webhook: "https://discord.com/api/webhooks/..."
 ```
 
-Each message shows the name, IP, score and every reason. Trapcat sends at most one message per user every 10 minutes, plus one if a flagged user is then blocked, never pings anyone (a user called `@everyone` stays harmless), and never sends client IDs. Keep the webhook URL secret: anyone who has it can post to your channel.
+Each message shows the name, IP, score, every reason and, for a block, the appeal code. Trapcat sends at most one message per user every 10 minutes, plus one if a flagged user is then blocked, never pings anyone (a user called `@everyone` stays harmless), and never sends client IDs. Keep the webhook URL secret: anyone who has it can post to your channel.
 
 `trapcat watch` uses the same webhook to tell you when Trapcat itself stops answering, because your services may let everyone in while it is down. Run it next to the agent with the included `trapcat-watch.service`.
 
@@ -242,6 +269,7 @@ assets/             logo and wordmark
 - [x] IPv6 network bans, and an alert when Trapcat is down
 - [x] Notice brand-new users right after a ban
 - [x] Include for game servers scripted in Pawn
+- [x] Appeal codes, trusted users, and a backup before each database update
 - [ ] nftables blocking
 - [ ] TCP/IP fingerprinting
 - [ ] Integrations for more multiplayer game platforms

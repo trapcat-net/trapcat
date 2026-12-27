@@ -82,6 +82,19 @@ var migrations = []step{
 		WHERE reason LIKE 'connected to the honeypot on port %' AND ip NOT IN (SELECT ip FROM ban_identities);
 	DELETE FROM bans WHERE ip IN (SELECT ip FROM trapped);
 	` + bumpRevision),
+	// 8: users whom an admin vouches for, and codes for appeals
+	stmt(`CREATE TABLE trusted (
+		id        INTEGER PRIMARY KEY AUTOINCREMENT,
+		client_id TEXT NOT NULL,
+		ip        TEXT NOT NULL,
+		name      TEXT NOT NULL,
+		note      TEXT NOT NULL,
+		created   INTEGER NOT NULL
+	);
+	CREATE INDEX trusted_client_id ON trusted (client_id);
+	CREATE INDEX trusted_name ON trusted (name, ip);
+	ALTER TABLE attempts ADD COLUMN code TEXT NOT NULL DEFAULT '';
+	CREATE INDEX attempts_code ON attempts (code)`),
 }
 
 // mergeIPv6Bans stores every IPv6 ban under its network. Bans in the same

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/trapcat-net/trapcat/internal/enforce"
 	"github.com/trapcat-net/trapcat/internal/event"
 	"github.com/trapcat-net/trapcat/internal/honeypot"
+	"github.com/trapcat-net/trapcat/internal/identity"
 	"github.com/trapcat-net/trapcat/internal/notify"
 	"github.com/trapcat-net/trapcat/internal/score"
 	"github.com/trapcat-net/trapcat/internal/signals"
@@ -96,20 +98,60 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 // available rather than blocking everyone when one signal source is down.
 // The bans are the exception: without them the error is signals.ErrBans.
 func (a *Agent) Evaluate(ctx context.Context, ev event.Event) (score.Decision, error) {
+	d, _, err := a.evaluate(ctx, ev)
+	return d, err
+}
+
+// evaluate also returns the entry of a user whom an admin trusts.
+func (a *Agent) evaluate(ctx context.Context, ev event.Event) (score.Decision, *store.Trusted, error) {
 	if err := ev.Validate(); err != nil {
-		return score.Decision{}, err
+		return score.Decision{}, nil, err
 	}
 	sigs, err := signals.CollectAll(ctx, a.Collectors, ev)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return score.Decision{}, ctxErr
+			return score.Decision{}, nil, ctxErr
 		}
 		if errors.Is(err, signals.ErrBans) {
-			return a.Scorer.Score(sigs), err
+			return a.Scorer.Score(sigs), nil, err
 		}
 		a.Log.WarnContext(ctx, "some signals could not be collected", "ip", ev.IP, "err", err)
 	}
-	return a.Scorer.Score(sigs), nil
+	trusted := a.trusted(ctx, ev, sigs)
+	if trusted != nil && len(sigs) > 0 {
+		sigs = []signals.Signal{{Name: "trusted", Reason: "trusted by an admin, so nothing else counts"}}
+	}
+	return a.Scorer.Score(sigs), trusted, nil
+}
+
+// trusted returns the entry if an admin trusts the user, or nil. A ban on
+// the user's own client ID is stronger than trust.
+func (a *Agent) trusted(ctx context.Context, ev event.Event, sigs []signals.Signal) *store.Trusted {
+	if slices.ContainsFunc(sigs, func(s signals.Signal) bool { return s.Name == signals.BannedClientID }) {
+		return nil
+	}
+	id, _ := identity.ParseClientID(ev.Identifier(event.IDClientID))
+	name, _ := identity.ParseName(ev.Identifier(event.IDName))
+	t, err := a.Store.FindTrusted(ctx, id, ev.IP, name)
+	if err != nil {
+		if !errors.Is(err, store.ErrNotFound) {
+			a.Log.WarnContext(ctx, "could not look up trusted users", "ip", ev.IP, "err", err)
+		}
+		return nil
+	}
+	return &t
+}
+
+// learnClientID completes the entry of a user who was trusted before the
+// first login, so that from then on the client ID decides.
+func (a *Agent) learnClientID(ctx context.Context, ev event.Event, t *store.Trusted) {
+	id, err := identity.ParseClientID(ev.Identifier(event.IDClientID))
+	if err != nil || t == nil || t.ClientID != "" {
+		return
+	}
+	if err := a.Store.SetTrustedClientID(ctx, t.ID, id); err != nil {
+		a.Log.WarnContext(ctx, "could not complete the trusted user", "ip", ev.IP, "err", err)
+	}
 }
 
 // Handle evaluates one connection and acts on the decision: it blocks
@@ -117,14 +159,18 @@ func (a *Agent) Evaluate(ctx context.Context, ev event.Event) (score.Decision, e
 // nothing else is enough to block, it returns an error instead of letting
 // the user in, so that the service uses its own copy of the ban list.
 func (a *Agent) Handle(ctx context.Context, ev event.Event) (score.Decision, error) {
-	d, err := a.Evaluate(ctx, ev)
+	d, trusted, err := a.evaluate(ctx, ev)
 	if err != nil && d.Action != score.Block {
 		return d, err
 	}
 
+	a.learnClientID(ctx, ev, trusted)
 	a.markSeen(ctx, ev)
 	if d.Action != score.Allow {
-		a.record(ctx, ev, d)
+		code := a.record(ctx, ev, d)
+		if d.Action == score.Block {
+			d.Code = code
+		}
 	}
 	switch d.Action {
 	case score.Allow:

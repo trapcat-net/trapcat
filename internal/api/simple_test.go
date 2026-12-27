@@ -41,6 +41,18 @@ func TestSimpleConnection(t *testing.T) {
 	}
 }
 
+func TestAppealCodeInAnswers(t *testing.T) {
+	j := &fakeJudge{d: score.Decision{Score: 85, Action: score.Block, Code: "K7M-4QX"}}
+	s := newServer()
+	s.Judge, s.Services = j, []config.Service{game}
+	if rec := postForm(s, "/v1/simple/connection", "token="+testToken+"&ip=203.0.113.7"); rec.Body.String() != "block 85 K7M-4QX\n" {
+		t.Fatalf("got %q", rec.Body)
+	}
+	if rec := post(j, `{"ip":"203.0.113.7"}`, game); !strings.Contains(rec.Body.String(), `"code":"K7M-4QX"`) {
+		t.Fatalf("got %s", rec.Body)
+	}
+}
+
 func TestSimpleErrors(t *testing.T) {
 	tok := "token=" + testToken
 	cases := map[string]struct {

@@ -15,6 +15,7 @@ type Attempt struct {
 	First   time.Time `json:"first"`
 	Last    time.Time `json:"last"`
 	Tries   int       `json:"tries"`
+	Code    string    `json:"code"` // for appeals
 }
 
 // Attempts is the answer to GET /v1/attempts.
@@ -54,6 +55,30 @@ type BanResult struct {
 	Range   string     `json:"range"`   // what is banned: the IP, or a /64 network for IPv6
 	Expires *time.Time `json:"expires"` // null means never; later than asked if there was a longer ban
 	Ignored []string   `json:"ignored"` // identifiers that could not be used, and why
+}
+
+// Trusted is a user whom an admin vouches for.
+type Trusted struct {
+	ID       int64     `json:"id"`
+	IP       string    `json:"ip"`        // may be empty
+	Name     string    `json:"name"`      // may be empty
+	ClientID bool      `json:"client_id"` // whether it is known
+	Note     string    `json:"note"`
+	Created  time.Time `json:"created"`
+}
+
+// TrustedUsers is the answer to GET /v1/trusted.
+type TrustedUsers struct {
+	Trusted []Trusted `json:"trusted"`
+}
+
+// TrustRequest is the body of POST /v1/trusted. Give either AttemptID or
+// ClientID.
+type TrustRequest struct {
+	AttemptID int64  `json:"attempt_id,omitempty"` // trust the user of this attempt
+	ClientID  string `json:"client_id,omitempty"`
+	Name      string `json:"name,omitempty"` // shown to admins, only with ClientID
+	Note      string `json:"note,omitempty"`
 }
 
 // Error is the answer to a request that failed.

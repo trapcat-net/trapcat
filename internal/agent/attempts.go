@@ -16,11 +16,11 @@ import (
 const pruneInterval = time.Hour
 
 // record remembers a flagged or blocked user for admins. Of users who are
-// allowed, only a hashed client ID is kept, see markSeen. A failure is logged and does not change
-// the decision.
-func (a *Agent) record(ctx context.Context, ev event.Event, d score.Decision) {
+// allowed, only a hashed client ID is kept, see markSeen. A failure is
+// logged and does not change the decision. It returns the appeal code.
+func (a *Agent) record(ctx context.Context, ev event.Event, d score.Decision) string {
 	if a.KeepAttempts <= 0 {
-		return
+		return ""
 	}
 	at := store.Attempt{
 		IP: ev.IP, Service: ev.Service, Action: d.Action.String(), Score: d.Score, Reasons: d.Reasons(), Last: ev.Time,
@@ -32,9 +32,11 @@ func (a *Agent) record(ctx context.Context, ev event.Event, d score.Decision) {
 	if id, err := identity.ParseClientID(ev.Identifier(event.IDClientID)); err == nil {
 		at.ClientID = id
 	}
-	if err := a.Store.RecordAttempt(ctx, at); err != nil {
+	code, err := a.Store.RecordAttempt(ctx, at)
+	if err != nil {
 		a.Log.WarnContext(ctx, "could not record the attempt", "ip", ev.IP, "err", err)
 	}
+	return code
 }
 
 // markSeen remembers the user's hashed client ID and nothing else, so that
@@ -79,6 +81,9 @@ func (a *Agent) prune(ctx context.Context, interval time.Duration) {
 		}
 		if err := a.Store.DeleteTrapped(ctx); err != nil && ctx.Err() == nil {
 			a.Log.Warn("could not delete old honeypot hits", "err", err)
+		}
+		if s, ok := a.Store.(*store.SQLite); ok {
+			s.DeleteOldBackups()
 		}
 		select {
 		case <-ctx.Done():

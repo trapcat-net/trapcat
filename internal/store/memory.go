@@ -24,6 +24,7 @@ type Memory struct {
 	attempts []Attempt // oldest first
 	seen     map[identity.ClientID]seenTimes
 	trapped  map[netip.Addr]Trapped
+	trusted  []Trusted
 	lastID   int64
 }
 
@@ -103,6 +104,9 @@ func (m *Memory) AddBan(_ context.Context, b Ban) error {
 		added.Expires = laterOf(old.Expires, b.Expires)
 	}
 	m.bans[b.IP] = added
+	m.trusted = slices.DeleteFunc(m.trusted, func(t Trusted) bool {
+		return (t.ClientID != "" && slices.Contains(b.ClientIDs, t.ClientID)) || (t.IP == b.IP && t.Name != "" && slices.Contains(b.Names, t.Name))
+	})
 	m.rev++
 	return nil
 }

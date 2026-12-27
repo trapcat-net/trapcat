@@ -45,8 +45,8 @@ func TestRecordingCanBeTurnedOff(t *testing.T) {
 func TestOldAttemptsArePruned(t *testing.T) {
 	a, _ := newTestAgent(t)
 	now := time.Now()
-	_ = a.Store.RecordAttempt(ctx, store.Attempt{IP: banned, Name: "old", Last: now.Add(-a.KeepAttempts - time.Hour)})
-	_ = a.Store.RecordAttempt(ctx, store.Attempt{IP: banned, Name: "new", Last: now})
+	_, _ = a.Store.RecordAttempt(ctx, store.Attempt{IP: banned, Name: "old", Last: now.Add(-a.KeepAttempts - time.Hour)})
+	_, _ = a.Store.RecordAttempt(ctx, store.Attempt{IP: banned, Name: "new", Last: now})
 	c, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
 	defer cancel()
 	a.prune(c, time.Hour)

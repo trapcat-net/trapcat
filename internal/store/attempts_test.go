@@ -12,7 +12,7 @@ func TestAttempts(t *testing.T) {
 	forEach(t, func(t *testing.T, s Store, _ *clock) {
 		record := func(name, action string, at time.Duration) {
 			t.Helper()
-			if err := s.RecordAttempt(ctx, Attempt{
+			if _, err := s.RecordAttempt(ctx, Attempt{
 				IP: ip1, Service: "web", Name: name, ClientID: idA, Action: action, Score: 60,
 				Reasons: []string{"because " + action}, Last: t0.Add(at),
 			}); err != nil {
@@ -48,7 +48,7 @@ func TestAttempts(t *testing.T) {
 		if got, _ := s.Attempts(ctx, 10); len(got) != 1 || got[0].Name != "Tom" {
 			t.Fatalf("after delete: got %+v", got)
 		}
-		if err := s.RecordAttempt(ctx, Attempt{}); err == nil {
+		if _, err := s.RecordAttempt(ctx, Attempt{}); err == nil {
 			t.Fatal("an attempt without IP should be refused")
 		}
 	})
@@ -87,7 +87,7 @@ func TestOldestAttemptsAreDropped(t *testing.T) {
 		m.attempts = append(m.attempts, Attempt{IP: ip1, Name: fmt.Sprint(i), Last: time.Unix(0, int64(i))})
 	}
 	for name, st := range map[string]Store{"memory": m, "sqlite": s} {
-		if err := st.RecordAttempt(ctx, Attempt{IP: ip1, Name: "new", Last: t0}); err != nil {
+		if _, err := st.RecordAttempt(ctx, Attempt{IP: ip1, Name: "new", Last: t0}); err != nil {
 			t.Fatal(err)
 		}
 		got, err := st.Attempts(ctx, MaxAttempts+10)

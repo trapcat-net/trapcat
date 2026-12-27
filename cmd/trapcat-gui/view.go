@@ -32,14 +32,20 @@ type view struct {
 
 	attempts []wire.Attempt
 	bans     []wire.Ban
+	trusted  []wire.Trusted
 
 	tabs         *tk.TNotebookWidget
 	attemptPage  *tk.TFrameWidget
+	banPage      *tk.TFrameWidget
+	trustedPage  *tk.TFrameWidget
 	attemptTable *table
 	banTable     *table
+	trustedTable *table
 	details      *tk.TextWidget
 	status       *tk.TLabelWidget
-	ban, unban   *tk.TButtonWidget
+	unban        *tk.TButtonWidget
+	trust        *tk.TButtonWidget
+	untrust      *tk.TButtonWidget
 }
 
 func (a *app) showView(c *client.Client) {
@@ -61,8 +67,11 @@ func (a *app) showView(c *client.Client) {
 		return b
 	}
 	button("Refresh", v.refresh)
-	v.ban = button("Ban...", v.showBan)
+	button("Ban...", v.showBan)
 	v.unban = button("Unban", v.doUnban)
+	v.trust = button("Trust...", v.showTrust)
+	v.untrust = button("Untrust", v.doUntrust)
+	button("Appeal Code...", v.showAppeal)
 
 	v.status = p.TLabel(tk.Txt("Connecting..."), tk.Relief("sunken"), tk.Padding("4 2 4 2"))
 	tk.Pack(v.status, tk.Side("bottom"), tk.Fill("x"))
@@ -72,11 +81,14 @@ func (a *app) showView(c *client.Client) {
 	v.tabs = p.TNotebook()
 	tk.Pack(v.tabs, tk.Fill("both"), tk.Expand(true), tk.Padx(4))
 	v.attemptPage = v.tabs.TFrame()
-	banPage := v.tabs.TFrame()
+	v.banPage = v.tabs.TFrame()
+	v.trustedPage = v.tabs.TFrame()
 	v.attemptTable = newTable(v.attemptPage, attemptColumns, v.selected)
-	v.banTable = newTable(banPage, banColumns, v.selected)
+	v.banTable = newTable(v.banPage, banColumns, v.selected)
+	v.trustedTable = newTable(v.trustedPage, trustedColumns, v.selected)
 	v.tabs.Add(v.attemptPage.Window, tk.Txt("Tried to Get In"))
-	v.tabs.Add(banPage.Window, tk.Txt("Bans"))
+	v.tabs.Add(v.banPage.Window, tk.Txt("Bans"))
+	v.tabs.Add(v.trustedPage.Window, tk.Txt("Trusted"))
 	tk.Bind(v.tabs, "<<NotebookTabChanged>>", tk.Command(v.selected))
 	tk.Bind(tk.App, "<F5>", tk.Command(v.refresh))
 
@@ -96,6 +108,10 @@ func (v *view) menu() {
 	user := menubar.Menu(tk.Tearoff(false))
 	user.AddCommand(tk.Lbl("Ban..."), tk.Command(v.showBan))
 	user.AddCommand(tk.Lbl("Unban"), tk.Command(v.doUnban))
+	user.AddCommand(tk.Lbl("Trust..."), tk.Command(v.showTrust))
+	user.AddCommand(tk.Lbl("Untrust"), tk.Command(v.doUntrust))
+	user.AddCommand(tk.Lbl("Appeal Code..."), tk.Command(v.showAppeal))
+	user.AddSeparator()
 	user.AddCommand(tk.Lbl("Copy IP Address"), tk.Command(v.copyIP))
 	menubar.AddCascade(tk.Lbl("User"), tk.Mnu(user))
 	v.app.addHelp(menubar)
@@ -143,12 +159,16 @@ func (v *view) refresh() {
 	var (
 		attempts []wire.Attempt
 		bans     []wire.Ban
+		trusted  []wire.Trusted
 	)
 	v.background(func() (err error) {
 		if attempts, err = v.c.Attempts(v.ctx, attemptLimit); err != nil {
 			return err
 		}
-		bans, err = v.c.Bans(v.ctx)
+		if bans, err = v.c.Bans(v.ctx); err != nil {
+			return err
+		}
+		trusted, err = v.c.Trusted(v.ctx)
 		return err
 	}, func(err error) {
 		v.updating = false
@@ -156,12 +176,12 @@ func (v *view) refresh() {
 			v.status.Configure(tk.Txt("Not updated: " + err.Error()))
 			return
 		}
-		v.show(attempts, bans)
+		v.show(attempts, bans, trusted)
 	})
 }
 
-func (v *view) show(attempts []wire.Attempt, bans []wire.Ban) {
-	v.attempts, v.bans = attempts, bans
+func (v *view) show(attempts []wire.Attempt, bans []wire.Ban, trusted []wire.Trusted) {
+	v.attempts, v.bans, v.trusted = attempts, bans, trusted
 	rows := make([]row, 0, len(attempts))
 	for _, a := range attempts {
 		rows = append(rows, row{id: strconv.FormatInt(a.ID, 10), cells: attemptRow(a), tag: a.Action})
@@ -172,17 +192,22 @@ func (v *view) show(attempts []wire.Attempt, bans []wire.Ban) {
 		rows = append(rows, row{id: b.IP, cells: banRow(b)})
 	}
 	v.banTable.fill(rows)
+	rows = make([]row, 0, len(trusted))
+	for _, t := range trusted {
+		rows = append(rows, row{id: strconv.FormatInt(t.ID, 10), cells: trustedRow(t)})
+	}
+	v.trustedTable.fill(rows)
 	v.selected()
 	v.status.Configure(tk.Txt(count(len(attempts), "user") + " tried to get in, " + count(len(bans), "active ban") +
 		".  Updated " + time.Now().Format("15:04:05")))
 }
 
-func (v *view) onAttempts() bool { return v.tabs.Select("") == v.attemptPage.String() }
+func (v *view) on(page *tk.TFrameWidget) bool { return v.tabs.Select("") == page.String() }
 
 func (v *view) selectedAttempt() (wire.Attempt, bool) {
 	id := v.attemptTable.selected()
 	i := slices.IndexFunc(v.attempts, func(a wire.Attempt) bool { return strconv.FormatInt(a.ID, 10) == id })
-	if i < 0 || !v.onAttempts() {
+	if i < 0 || !v.on(v.attemptPage) {
 		return wire.Attempt{}, false
 	}
 	return v.attempts[i], true
@@ -191,10 +216,19 @@ func (v *view) selectedAttempt() (wire.Attempt, bool) {
 func (v *view) selectedBan() (wire.Ban, bool) {
 	ip := v.banTable.selected()
 	i := slices.IndexFunc(v.bans, func(b wire.Ban) bool { return b.IP == ip })
-	if i < 0 || v.onAttempts() {
+	if i < 0 || !v.on(v.banPage) {
 		return wire.Ban{}, false
 	}
 	return v.bans[i], true
+}
+
+func (v *view) selectedTrusted() (wire.Trusted, bool) {
+	id := v.trustedTable.selected()
+	i := slices.IndexFunc(v.trusted, func(t wire.Trusted) bool { return strconv.FormatInt(t.ID, 10) == id })
+	if i < 0 || !v.on(v.trustedPage) {
+		return wire.Trusted{}, false
+	}
+	return v.trusted[i], true
 }
 
 // selected updates the details and buttons for the selected row.
@@ -202,12 +236,17 @@ func (v *view) selected() {
 	text := "Select a user to see why Trapcat noticed them."
 	a, isAttempt := v.selectedAttempt()
 	b, isBan := v.selectedBan()
+	t, isTrusted := v.selectedTrusted()
 	switch {
 	case isAttempt:
 		text = attemptDetails(a)
 	case isBan:
 		text = banDetails(b)
-	case !v.onAttempts():
+	case isTrusted:
+		text = trustedDetails(t)
+	case v.on(v.trustedPage):
+		text = "Trusted users get in, unless they are banned themselves. Select one to see details."
+	case v.on(v.banPage):
 		text = "Select a ban to see its details."
 	}
 	v.details.Configure(tk.State("normal"))
@@ -215,6 +254,8 @@ func (v *view) selected() {
 	v.details.Insert("1.0", text)
 	v.details.Configure(tk.State("disabled"))
 	v.unban.Configure(tk.State(enabled(isBan)))
+	v.trust.Configure(tk.State(enabled(isAttempt)))
+	v.untrust.Configure(tk.State(enabled(isTrusted)))
 }
 
 func enabled(on bool) string {
@@ -230,6 +271,8 @@ func (v *view) copyIP() {
 		ip = a.IP
 	} else if b, ok := v.selectedBan(); ok {
 		ip = b.IP
+	} else if t, ok := v.selectedTrusted(); ok {
+		ip = t.IP
 	}
 	if ip != "" {
 		tk.ClipboardClear()
@@ -289,6 +332,63 @@ func (v *view) doUnban() {
 	}
 	v.background(func() error { return v.c.Unban(v.ctx, b.IP) },
 		func(err error) { v.changed("The user was not unbanned.", err) })
+}
+
+// showTrust asks whether to trust the selected user.
+func (v *view) showTrust() {
+	if a, ok := v.selectedAttempt(); ok {
+		v.askTrust(a, "")
+	}
+}
+
+// askTrust asks whether to trust the user of an attempt.
+func (v *view) askTrust(a wire.Attempt, details string) {
+	d := newDialog("Trust User")
+	if details != "" {
+		d.note(details)
+	}
+	d.note("Trust " + orDash(a.Name) + " (" + a.IP + ")? Trapcat then always lets them in, unless they are banned themselves.")
+	note := d.entry("Note (optional):", "", "")
+	tk.Focus(note)
+	d.buttons("Trust", func() error {
+		req := wire.TrustRequest{AttemptID: a.ID, Note: note.Textvariable()}
+		d.close()
+		v.background(func() error { return v.c.Trust(v.ctx, req) },
+			func(err error) { v.changed("The user is not trusted.", err) })
+		return nil
+	})
+}
+
+func (v *view) doUntrust() {
+	t, ok := v.selectedTrusted()
+	if !ok || !ask("Stop trusting "+trustedName(t)+"?", "Trapcat then judges them like everybody else.") {
+		return
+	}
+	v.background(func() error { return v.c.Untrust(v.ctx, t.ID) },
+		func(err error) { v.changed("The user is still trusted.", err) })
+}
+
+// showAppeal asks for the code a blocked user gave, and shows why they
+// were blocked.
+func (v *view) showAppeal() {
+	d := newDialog("Appeal Code")
+	code := d.entry("Code from the user:", "", "")
+	d.buttons("Find", func() error {
+		text := code.Textvariable()
+		d.close()
+		var a wire.Attempt
+		v.background(func() (err error) {
+			a, err = v.c.AttemptByCode(v.ctx, text)
+			return err
+		}, func(err error) {
+			if err != nil {
+				showError("Nobody was found.", err)
+				return
+			}
+			v.askTrust(a, attemptDetails(a))
+		})
+		return nil
+	})
 }
 
 func (v *view) changed(failure string, err error) {

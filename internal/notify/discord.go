@@ -258,6 +258,14 @@ func discordMessage(ev event.Event, dec score.Decision) discordPayload {
 	if len(reasons) == 0 {
 		why = "no signals"
 	}
+	fields := []discordField{
+		{Name: "IP address", Value: ev.IP.String(), Inline: true},
+		{Name: "Service", Value: escape(truncate(ev.Service, 100)), Inline: true},
+		{Name: "Why", Value: truncate(why, 1024)},
+	}
+	if dec.Code != "" {
+		fields = append(fields, discordField{Name: "Appeal code", Value: dec.Code, Inline: true})
+	}
 	return discordPayload{
 		Username:        "Trapcat",
 		AllowedMentions: map[string][]any{"parse": {}},
@@ -265,12 +273,8 @@ func discordMessage(ev event.Event, dec score.Decision) discordPayload {
 			Title:       truncate(title+": "+escape(truncate(name, 100)), 256),
 			Description: fmt.Sprintf("Score %d of 100 on %s", dec.Score, escape(truncate(ev.Service, 100))),
 			Color:       color,
-			Fields: []discordField{
-				{Name: "IP address", Value: ev.IP.String(), Inline: true},
-				{Name: "Service", Value: escape(truncate(ev.Service, 100)), Inline: true},
-				{Name: "Why", Value: truncate(why, 1024)},
-			},
-			Timestamp: ev.Time.UTC().Format(time.RFC3339),
+			Fields:      fields,
+			Timestamp:   ev.Time.UTC().Format(time.RFC3339),
 		}},
 	}
 }

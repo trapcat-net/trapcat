@@ -23,6 +23,9 @@ const (
 	SimilarNameWeight = 25
 )
 
+// BannedClientID is the name of the signal for a banned client ID.
+const BannedClientID = "banned_client_id"
+
 // IdentityLookup is the part of store.Store that Identity needs.
 type IdentityLookup interface {
 	BanByClientID(ctx context.Context, id identity.ClientID) (store.Ban, error)
@@ -81,7 +84,7 @@ func (c *Identity) clientID(ctx context.Context, raw string) ([]Signal, error) {
 		return nil, err
 	}
 	return []Signal{{
-		Name: "banned_client_id", Weight: ClientIDWeight,
+		Name: BannedClientID, Weight: ClientIDWeight,
 		Reason: "client ID belongs to a banned user, " + describeBan(ban.IP, ban.Reason),
 	}}, nil
 }

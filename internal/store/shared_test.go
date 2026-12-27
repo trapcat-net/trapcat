@@ -121,7 +121,7 @@ func TestAttemptAfterLoginIsTheSameVisit(t *testing.T) {
 	forEach(t, func(t *testing.T, s Store, _ *clock) {
 		record := func(id identity.ClientID, at time.Duration) {
 			t.Helper()
-			if err := s.RecordAttempt(ctx, Attempt{IP: ip1, Service: "g", Name: "Tom", ClientID: id, Action: "flag", Last: t0.Add(at)}); err != nil {
+			if _, err := s.RecordAttempt(ctx, Attempt{IP: ip1, Service: "g", Name: "Tom", ClientID: id, Action: "flag", Last: t0.Add(at)}); err != nil {
 				t.Fatal(err)
 			}
 		}

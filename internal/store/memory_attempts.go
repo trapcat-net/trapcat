@@ -7,9 +7,9 @@ import (
 	"time"
 )
 
-func (m *Memory) RecordAttempt(_ context.Context, a Attempt) error {
+func (m *Memory) RecordAttempt(_ context.Context, a Attempt) (string, error) {
 	if !a.IP.IsValid() {
-		return errors.New("store: attempt needs a valid IP")
+		return "", errors.New("store: attempt needs a valid IP")
 	}
 	a.IP = a.IP.Unmap()
 	a.Reasons = slices.Clone(a.Reasons)
@@ -23,17 +23,17 @@ func (m *Memory) RecordAttempt(_ context.Context, a Attempt) error {
 	}
 	if i := slices.IndexFunc(m.attempts, same); i >= 0 {
 		old := m.attempts[i]
-		a.ID, a.First, a.Tries = old.ID, old.First, old.Tries+1
+		a.ID, a.First, a.Tries, a.Code = old.ID, old.First, old.Tries+1, old.Code
 		m.attempts = slices.Delete(m.attempts, i, i+1)
 	} else {
 		m.lastID++
-		a.ID, a.First, a.Tries = m.lastID, a.Last, 1
+		a.ID, a.First, a.Tries, a.Code = m.lastID, a.Last, 1, newCode()
 	}
 	m.attempts = append(m.attempts, a)
 	if extra := len(m.attempts) - MaxAttempts; extra > 0 {
 		m.attempts = slices.Delete(m.attempts, 0, extra)
 	}
-	return nil
+	return a.Code, nil
 }
 
 // takeOverBlank gives the entry of the same visit before the login, which
@@ -50,7 +50,9 @@ func (m *Memory) takeOverBlank(a Attempt) {
 		return o.IP == a.IP && o.Service == a.Service && o.Name == a.Name && o.ClientID == a.ClientID
 	})
 	if known {
-		m.attempts = slices.Delete(m.attempts, i, i+1)
+		if m.attempts[i].Action != actionBlock {
+			m.attempts = slices.Delete(m.attempts, i, i+1)
+		}
 		return
 	}
 	m.attempts[i].ClientID = a.ClientID
@@ -70,6 +72,20 @@ func (m *Memory) Attempt(_ context.Context, id int64) (Attempt, error) {
 	defer m.mu.RUnlock()
 	for _, a := range m.attempts {
 		if a.ID == id {
+			return a, nil
+		}
+	}
+	return Attempt{}, ErrNotFound
+}
+
+func (m *Memory) AttemptByCode(_ context.Context, code string) (Attempt, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if code = cleanCode(code); code == "" {
+		return Attempt{}, ErrNotFound
+	}
+	for _, a := range slices.Backward(m.attempts) {
+		if a.Code == code {
 			return a, nil
 		}
 	}

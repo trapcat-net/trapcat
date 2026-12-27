@@ -31,6 +31,7 @@ type Decision struct {
 	Score   int              // risk score, 0-100
 	Action  Action           // what to do
 	Signals []signals.Signal // the evidence behind the score
+	Code    string           // what a blocked user can give an admin to appeal; may be empty
 }
 
 // Reasons returns the human-readable reason of every signal, in order.

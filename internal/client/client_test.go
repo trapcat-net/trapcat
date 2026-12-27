@@ -37,7 +37,7 @@ func TestBanFromAttempt(t *testing.T) {
 	c, m := start(t)
 	id, _ := identity.ParseClientID("a1b2c3")
 	now := time.Now().UTC()
-	_ = m.RecordAttempt(ctx, store.Attempt{
+	_, _ = m.RecordAttempt(ctx, store.Attempt{
 		IP: netip.MustParseAddr("203.0.113.7"), Name: "Tom", ClientID: id,
 		Action: "flag", Score: 60, Reasons: []string{"VPN"}, Last: now,
 	})
