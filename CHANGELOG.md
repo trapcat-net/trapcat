@@ -2,6 +2,31 @@
 
 Each release is a numbered build, from Build 1 on. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 12 · Paw
+
+Fixes for problems that would show up on a busy server.
+
+### Fixes
+
+- **Shared IPs:** when two people were banned on the same IP, the last ban set the end for both. A short ban could free somebody who was banned forever, and the other way around. Every name and client ID now has its own end, and banning an IP again never shortens the ban. To shorten one, unban it first
+- **Broken database:** Trapcat answered `allow` for everybody when it could not read the bans. It now answers with an error, so your service uses its own copy of the ban list
+- **Honeypot floods:** many connections to the honeypot could slow every check down to seconds, and stop Trapcat completely when the system ran out of open files. Checks no longer wait for anything that is being saved, and the honeypot recovers
+- `trapcat ban --for` with a very long time could ban forever or not at all. More than 100 years is now refused
+- Discord did not tell you when a flagged user was blocked a moment later, for example after the login
+- A user who was checked when joining and again after the login was listed twice, and banning the first entry left out the client ID
+
+### Changes
+
+- Typing mistakes in the config are reported by every command instead of being ignored
+- When you unban a user who is also banned on another IP, `trapcat unban` and the admin window tell you
+- The admin window keeps its place in the list when it refreshes
+- `GET /v1/bans` has a new field `same_user`
+- Updated two libraries with known security problems. Only the admin window used the affected parts
+
+### Notes
+
+- After this update the database cannot be opened by Build 11 or older. Copy the file at `storage.path` first if you may want to go back
+
 ## Build 11 · Paw
 
 Connects game servers scripted in Pawn.
