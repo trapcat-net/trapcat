@@ -61,7 +61,11 @@ func (c *Identity) Name() string { return "identity" }
 func (c *Identity) Collect(ctx context.Context, ev event.Event) ([]Signal, error) {
 	byID, idErr := c.clientID(ctx, ev.Identifier(event.IDClientID))
 	byName, nameErr := c.name(ctx, ev)
-	return append(byID, byName...), errors.Join(idErr, nameErr)
+	err := errors.Join(idErr, nameErr)
+	if err != nil {
+		err = fmt.Errorf("%w: %w", ErrBans, err)
+	}
+	return append(byID, byName...), err
 }
 
 func (c *Identity) clientID(ctx context.Context, raw string) ([]Signal, error) {

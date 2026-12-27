@@ -94,6 +94,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 // If a collector fails, the decision is made with the signals that the
 // other collectors found, and the failure is logged. Trapcat stays
 // available rather than blocking everyone when one signal source is down.
+// The bans are the exception: without them the error is signals.ErrBans.
 func (a *Agent) Evaluate(ctx context.Context, ev event.Event) (score.Decision, error) {
 	if err := ev.Validate(); err != nil {
 		return score.Decision{}, err
@@ -103,16 +104,21 @@ func (a *Agent) Evaluate(ctx context.Context, ev event.Event) (score.Decision, e
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return score.Decision{}, ctxErr
 		}
+		if errors.Is(err, signals.ErrBans) {
+			return a.Scorer.Score(sigs), err
+		}
 		a.Log.WarnContext(ctx, "some signals could not be collected", "ip", ev.IP, "err", err)
 	}
 	return a.Scorer.Score(sigs), nil
 }
 
 // Handle evaluates one connection and acts on the decision: it blocks
-// and notifies as the decision says.
+// and notifies as the decision says. If the bans could not be read and
+// nothing else is enough to block, it returns an error instead of letting
+// the user in, so that the service uses its own copy of the ban list.
 func (a *Agent) Handle(ctx context.Context, ev event.Event) (score.Decision, error) {
 	d, err := a.Evaluate(ctx, ev)
-	if err != nil {
+	if err != nil && d.Action != score.Block {
 		return d, err
 	}
 

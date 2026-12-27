@@ -204,3 +204,17 @@ func TestRunStartsBackgroundNotifier(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Without the bans, "allow" would tell the service to let banned users in
+// instead of using its own copy of the ban list.
+func TestNoAnswerWithoutTheBans(t *testing.T) {
+	a, r := newTestAgent(t)
+	_ = a.Store.Close()
+	if d, err := a.Handle(ctx, ev(banned)); !errors.Is(err, signals.ErrBans) {
+		t.Fatalf("got %v %v, want ErrBans", d.Action, err)
+	}
+	a.Collectors = append(a.Collectors, fixed{sigs: []signals.Signal{{Name: "x", Weight: 100}}})
+	if d, err := a.Handle(ctx, ev(banned)); err != nil || d.Action != score.Block || r.blocks != 1 {
+		t.Fatalf("got %v %v, want a block, because the other signal is enough", d.Action, err)
+	}
+}

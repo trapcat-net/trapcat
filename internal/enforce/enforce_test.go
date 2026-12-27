@@ -28,13 +28,13 @@ func TestNew(t *testing.T) {
 
 func TestLogOnlyLogs(t *testing.T) {
 	var buf bytes.Buffer
-	e := LogOnly{Log: slog.New(slog.NewTextHandler(&buf, nil))}
+	e := LogOnly{Log: slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))}
 	ev := event.Event{IP: netip.MustParseAddr("203.0.113.7"), Service: "web"}
 	if err := e.Block(context.Background(), ev, score.Decision{Score: 90}); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
-	if !strings.Contains(out, "would block") || !strings.Contains(out, "203.0.113.7") {
+	if !strings.Contains(out, "firewall not changed") || !strings.Contains(out, "203.0.113.7") {
 		t.Fatalf("unexpected log output: %s", out)
 	}
 }

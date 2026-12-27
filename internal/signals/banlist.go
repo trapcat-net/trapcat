@@ -19,6 +19,10 @@ const BannedIPWeight = 60
 // who prefer that (detection.banned_ip_blocks).
 const BannedIPBlockWeight = 100
 
+// ErrBans means that the bans could not be read. Without them trapcat
+// cannot tell who is banned, so an "allow" would mean nothing.
+var ErrBans = errors.New("cannot read the bans")
+
 // BanLookup is the part of store.Store that BanList needs.
 type BanLookup interface {
 	Ban(ctx context.Context, ip netip.Addr) (store.Ban, error)
@@ -38,7 +42,7 @@ func (b BanList) Collect(ctx context.Context, ev event.Event) ([]Signal, error) 
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrBans, err)
 	}
 	w := b.Weight
 	if w == 0 {

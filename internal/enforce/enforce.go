@@ -33,8 +33,8 @@ func New(firewall string, log *slog.Logger) (Enforcer, error) {
 	}
 }
 
-// LogOnly is an Enforcer that only logs what it would block. It is used
-// with actions.firewall: none, and is safe for trying trapcat out.
+// LogOnly is an Enforcer that leaves the firewall alone. It is used with
+// actions.firewall: none, where the service refuses the user itself.
 type LogOnly struct {
 	Log *slog.Logger
 }
@@ -42,7 +42,7 @@ type LogOnly struct {
 func (LogOnly) Name() string { return "log-only" }
 
 func (l LogOnly) Block(ctx context.Context, ev event.Event, d score.Decision) error {
-	l.Log.WarnContext(ctx, "would block (firewall: none)",
+	l.Log.DebugContext(ctx, "firewall not changed (firewall: none)",
 		"ip", ev.IP, "service", ev.Service, "score", d.Score, "reasons", d.Reasons())
 	return nil
 }
