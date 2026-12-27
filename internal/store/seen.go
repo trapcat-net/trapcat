@@ -100,7 +100,7 @@ func (s *SQLite) SeenSince(ctx context.Context) (time.Time, error) {
 // oneTime returns the time that the query selects, or ErrNotFound.
 func (s *SQLite) oneTime(ctx context.Context, query string, args ...any) (time.Time, error) {
 	var n sql.NullInt64
-	err := s.db.QueryRowContext(ctx, query, args...).Scan(&n)
+	err := s.reads.QueryRowContext(ctx, query, args...).Scan(&n)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && !n.Valid) {
 		return time.Time{}, ErrNotFound
 	}
@@ -117,6 +117,6 @@ func (s *SQLite) DeleteSeen(ctx context.Context, before time.Time) error {
 }
 
 func (s *SQLite) UserBansSince(ctx context.Context, since time.Time) ([]Ban, error) {
-	return s.queryBans(ctx, banQuery+` AND created >= ? AND ip IN (SELECT ip FROM ban_identities)`,
-		s.now().UnixNano(), since.UnixNano())
+	return s.queryBans(ctx, banQuery+` AND created >= ? AND ip IN (SELECT ip FROM ban_identities WHERE `+unexpired+`)`,
+		s.now().UnixNano(), since.UnixNano(), s.now().UnixNano())
 }

@@ -24,6 +24,19 @@ func (s *SQLite) RecordAttempt(ctx context.Context, a Attempt) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 	last := a.Last.UnixNano()
+	if a.ClientID != "" {
+		// The user was checked before the login, without an ID. That is the
+		// same visit, so this entry takes over that one.
+		where := ` WHERE ip = ? AND service = ? AND name = ? AND client_id = '' AND last >= ?`
+		blank := []any{a.IP.Unmap().String(), a.Service, a.Name, a.Last.Add(-sameVisit).UnixNano()}
+		if _, err := tx.ExecContext(ctx, `UPDATE OR IGNORE attempts SET client_id = ?, tries = tries - 1`+where,
+			append([]any{string(a.ClientID)}, blank...)...); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM attempts`+where, blank...); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO attempts (ip, service, name, client_id, action, score, reasons, first, last, tries)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
@@ -58,7 +71,7 @@ func (s *SQLite) Attempt(ctx context.Context, id int64) (Attempt, error) {
 }
 
 func (s *SQLite) queryAttempts(ctx context.Context, query string, args ...any) ([]Attempt, error) {
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := s.reads.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

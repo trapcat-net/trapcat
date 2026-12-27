@@ -17,9 +17,13 @@ import (
 // SQLite is a Store backed by a local SQLite database file. Several
 // trapcat processes (the agent and CLI commands) can use the same file.
 type SQLite struct {
-	db  *sql.DB
-	now func() time.Time
+	db    *sql.DB // for writing
+	reads *sql.DB // never waits for db, so a flood of writes does not slow down decisions
+	now   func() time.Time
 }
+
+// maxReaders is how many queries can read at the same time.
+const maxReaders = 4
 
 // OpenSQLite opens or creates the database at path and brings its
 // schema up to date. The parent directory is created if needed.
@@ -43,7 +47,14 @@ func OpenSQLite(ctx context.Context, path string) (*SQLite, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
-	return &SQLite{db: db, now: time.Now}, nil
+	reads, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=query_only(1)")
+	if err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("open %s: %w", path, err)
+	}
+	reads.SetMaxOpenConns(maxReaders)
+	reads.SetMaxIdleConns(maxReaders)
+	return &SQLite{db: db, reads: reads, now: time.Now}, nil
 }
 
 func toUnix(t time.Time) sql.NullInt64 {
@@ -78,38 +89,42 @@ func (s *SQLite) AddBan(ctx context.Context, b Ban) error {
 	}
 	// Drop expired bans first, so an expired ban for this IP does not
 	// pass its names and client IDs on to the new one.
-	if _, err := tx.ExecContext(ctx, `DELETE FROM bans WHERE expires <= ?`, s.now().UnixNano()); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM ban_identities WHERE ip NOT IN (SELECT ip FROM bans)`); err != nil {
-		return err
+	// A name or client ID never outlasts its ban, so this leaves no orphans.
+	for _, query := range []string{`DELETE FROM bans WHERE expires <= ?`, `DELETE FROM ban_identities WHERE expires <= ?`} {
+		if _, err := tx.ExecContext(ctx, query, s.now().UnixNano()); err != nil {
+			return err
+		}
 	}
 
 	ip := key(b.IP).String()
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO bans (ip, reason, created, expires) VALUES (?, ?, ?, ?)
-		 ON CONFLICT (ip) DO UPDATE SET reason = excluded.reason, created = excluded.created, expires = excluded.expires`,
+		 ON CONFLICT (ip) DO UPDATE SET reason = excluded.reason, created = excluded.created, `+laterEnd,
 		ip, b.Reason, b.Created.UnixNano(), toUnix(b.Expires)); err != nil {
 		return err
 	}
 	for _, n := range b.Names {
-		if err := addIdentity(ctx, tx, ip, kindName, n); err != nil {
+		if err := addIdentity(ctx, tx, ip, kindName, n, b.Expires); err != nil {
 			return err
 		}
 	}
 	for _, id := range b.ClientIDs {
-		if err := addIdentity(ctx, tx, ip, kindClientID, string(id)); err != nil {
+		if err := addIdentity(ctx, tx, ip, kindClientID, string(id), b.Expires); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
 }
 
+// laterEnd keeps the later end in an upsert. In SQLite, max() of a NULL is
+// NULL, which means forever.
+const laterEnd = `expires = max(expires, excluded.expires)`
+
 const bumpRevision = `UPDATE revision SET n = n + 1`
 
 func (s *SQLite) Revision(ctx context.Context) (int64, error) {
 	var n int64
-	err := s.db.QueryRowContext(ctx, `SELECT n FROM revision`).Scan(&n)
+	err := s.reads.QueryRowContext(ctx, `SELECT n FROM revision`).Scan(&n)
 	return n, err
 }
 
@@ -119,9 +134,10 @@ const (
 	kindClientID = "client_id"
 )
 
-func addIdentity(ctx context.Context, tx *sql.Tx, ip, kind, value string) error {
+func addIdentity(ctx context.Context, tx *sql.Tx, ip, kind, value string, expires time.Time) error {
 	_, err := tx.ExecContext(ctx,
-		`INSERT INTO ban_identities (ip, kind, value) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, ip, kind, value)
+		`INSERT INTO ban_identities (ip, kind, value, expires) VALUES (?, ?, ?, ?) ON CONFLICT (ip, kind, value) DO UPDATE SET `+laterEnd,
+		ip, kind, value, toUnix(expires))
 	return err
 }
 
@@ -151,16 +167,23 @@ func (s *SQLite) RemoveBan(ctx context.Context, ip netip.Addr) error {
 	return tx.Commit()
 }
 
+// unexpired is a condition with the current time as its argument.
+const unexpired = `(expires IS NULL OR expires > ?)`
+
 // banQuery selects active bans. Its first argument is the current time.
-const banQuery = `SELECT ip, reason, created, expires FROM bans WHERE (expires IS NULL OR expires > ?)`
+const banQuery = `SELECT ip, reason, created, expires FROM bans WHERE ` + unexpired
+
+// identityQuery selects names and client IDs that are still banned. Its
+// first argument is the current time.
+const identityQuery = `SELECT ip, kind, value FROM ban_identities WHERE ` + unexpired
 
 func (s *SQLite) Ban(ctx context.Context, ip netip.Addr) (Ban, error) {
 	return s.oneBan(ctx, banQuery+` AND ip = ?`, s.now().UnixNano(), key(ip).String())
 }
 
 func (s *SQLite) BanByClientID(ctx context.Context, id identity.ClientID) (Ban, error) {
-	return s.oneBan(ctx, banQuery+` AND ip IN (SELECT ip FROM ban_identities WHERE kind = ? AND value = ?)
-		ORDER BY created DESC LIMIT 1`, s.now().UnixNano(), kindClientID, string(id))
+	return s.oneBan(ctx, banQuery+` AND ip IN (SELECT ip FROM ban_identities WHERE kind = ? AND value = ? AND `+unexpired+`)
+		ORDER BY created DESC LIMIT 1`, s.now().UnixNano(), kindClientID, string(id), s.now().UnixNano())
 }
 
 // oneBan returns the first ban the query finds, or ErrNotFound.
@@ -172,7 +195,7 @@ func (s *SQLite) oneBan(ctx context.Context, query string, args ...any) (Ban, er
 	if len(bans) == 0 {
 		return Ban{}, ErrNotFound
 	}
-	ids, err := s.identities(ctx, `SELECT ip, kind, value FROM ban_identities WHERE ip = ? ORDER BY kind, value`, bans[0].IP.String())
+	ids, err := s.identities(ctx, identityQuery+` AND ip = ? ORDER BY kind, value`, s.now().UnixNano(), bans[0].IP.String())
 	if err != nil {
 		return Ban{}, err
 	}
@@ -185,7 +208,7 @@ func (s *SQLite) Bans(ctx context.Context) ([]Ban, error) {
 	if err != nil {
 		return nil, err
 	}
-	ids, err := s.identities(ctx, `SELECT ip, kind, value FROM ban_identities ORDER BY ip, kind, value`)
+	ids, err := s.identities(ctx, identityQuery+` ORDER BY ip, kind, value`, s.now().UnixNano())
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +219,7 @@ func (s *SQLite) Bans(ctx context.Context) ([]Ban, error) {
 }
 
 func (s *SQLite) queryBans(ctx context.Context, query string, args ...any) ([]Ban, error) {
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := s.reads.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -244,7 +267,7 @@ func (set identitySet) fill(b *Ban) {
 
 func (s *SQLite) identities(ctx context.Context, query string, args ...any) (identitySet, error) {
 	set := identitySet{names: map[string][]string{}, ids: map[string][]identity.ClientID{}}
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := s.reads.QueryContext(ctx, query, args...)
 	if err != nil {
 		return set, err
 	}
@@ -265,9 +288,9 @@ func (s *SQLite) identities(ctx context.Context, query string, args ...any) (ide
 }
 
 func (s *SQLite) BannedNames(ctx context.Context) ([]BannedName, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT i.value, b.ip, b.reason, b.expires FROM ban_identities i JOIN bans b ON b.ip = i.ip
-		 WHERE i.kind = ? AND (b.expires IS NULL OR b.expires > ?) ORDER BY b.ip, i.value`,
+	rows, err := s.reads.QueryContext(ctx,
+		`SELECT i.value, b.ip, b.reason, i.expires FROM ban_identities i JOIN bans b ON b.ip = i.ip
+		 WHERE i.kind = ? AND (i.expires IS NULL OR i.expires > ?) ORDER BY b.ip, i.value`,
 		kindName, s.now().UnixNano())
 	if err != nil {
 		return nil, err
@@ -292,6 +315,6 @@ func (s *SQLite) BannedNames(ctx context.Context) ([]BannedName, error) {
 	return out, rows.Err()
 }
 
-func (s *SQLite) Close() error { return s.db.Close() }
+func (s *SQLite) Close() error { return errors.Join(s.reads.Close(), s.db.Close()) }
 
 var _ Store = (*SQLite)(nil)

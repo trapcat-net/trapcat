@@ -98,7 +98,7 @@ func TestMigrateMergesIPv6Bans(t *testing.T) {
 	if err := migrate(ctx, db, migrations); err != nil {
 		t.Fatal(err)
 	}
-	s := &SQLite{db: db, now: time.Now}
+	s := &SQLite{db: db, reads: db, now: time.Now}
 	if bans, err := s.Bans(ctx); err != nil || len(bans) != 3 {
 		t.Fatalf("got %+v %v, want 3 bans", bans, err)
 	}

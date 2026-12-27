@@ -15,6 +15,9 @@ func (m *Memory) RecordAttempt(_ context.Context, a Attempt) error {
 	a.Reasons = slices.Clone(a.Reasons)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if a.ClientID != "" {
+		m.takeOverBlank(a)
+	}
 	same := func(o Attempt) bool {
 		return o.IP == a.IP && o.Service == a.Service && o.Name == a.Name && o.ClientID == a.ClientID
 	}
@@ -31,6 +34,27 @@ func (m *Memory) RecordAttempt(_ context.Context, a Attempt) error {
 		m.attempts = slices.Delete(m.attempts, 0, extra)
 	}
 	return nil
+}
+
+// takeOverBlank gives the entry of the same visit before the login, which
+// has no client ID yet, to a, or drops it if a has an entry already.
+func (m *Memory) takeOverBlank(a Attempt) {
+	blank := func(o Attempt) bool {
+		return o.IP == a.IP && o.Service == a.Service && o.Name == a.Name && o.ClientID == "" && !o.Last.Before(a.Last.Add(-sameVisit))
+	}
+	i := slices.IndexFunc(m.attempts, blank)
+	if i < 0 {
+		return
+	}
+	known := slices.ContainsFunc(m.attempts, func(o Attempt) bool {
+		return o.IP == a.IP && o.Service == a.Service && o.Name == a.Name && o.ClientID == a.ClientID
+	})
+	if known {
+		m.attempts = slices.Delete(m.attempts, i, i+1)
+		return
+	}
+	m.attempts[i].ClientID = a.ClientID
+	m.attempts[i].Tries--
 }
 
 func (m *Memory) Attempts(_ context.Context, limit int) ([]Attempt, error) {

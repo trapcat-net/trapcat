@@ -65,6 +65,12 @@ var migrations = []step{
 	) WITHOUT ROWID;
 	CREATE INDEX seen_first ON seen (first);
 	CREATE INDEX seen_last ON seen (last)`),
+	// 6: a name or client ID can be banned for less time than the IP,
+	// because people who share an IP can be banned for different times
+	stmt(`ALTER TABLE ban_identities ADD COLUMN expires INTEGER;
+	UPDATE ban_identities SET expires = (SELECT expires FROM bans WHERE bans.ip = ban_identities.ip);
+	CREATE INDEX bans_expires ON bans (expires) WHERE expires IS NOT NULL;
+	CREATE INDEX ban_identities_expires ON ban_identities (expires) WHERE expires IS NOT NULL`),
 }
 
 // mergeIPv6Bans stores every IPv6 ban under its network. Bans in the same

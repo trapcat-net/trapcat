@@ -109,7 +109,7 @@ func TestUpgradeFromSchema1(t *testing.T) {
 	if err := migrate(ctx, db, migrations); err != nil {
 		t.Fatal(err)
 	}
-	s := &SQLite{db: db, now: time.Now}
+	s := &SQLite{db: db, reads: db, now: time.Now}
 	if b, err := s.Ban(ctx, ip1); err != nil || b.Reason != "old" {
 		t.Fatalf("got %+v %v", b, err)
 	}

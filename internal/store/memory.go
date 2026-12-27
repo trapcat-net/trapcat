@@ -17,7 +17,7 @@ import (
 // trapcat stops, so it is meant for tests and for running without a database.
 type Memory struct {
 	mu   sync.RWMutex
-	bans map[netip.Addr]Ban
+	bans map[netip.Addr]memoryBan
 	rev  int64
 	now  func() time.Time
 
@@ -26,9 +26,62 @@ type Memory struct {
 	lastID   int64
 }
 
+// memoryBan is a ban with the end of each name and client ID.
+type memoryBan struct {
+	Ban
+	names map[string]time.Time
+	ids   map[identity.ClientID]time.Time
+}
+
+// at returns the ban with the names and client IDs that are active at now.
+func (b memoryBan) at(now time.Time) Ban {
+	out := b.Ban
+	out.Names, out.ClientIDs = activeAt(b.names, now), activeAt(b.ids, now)
+	return out
+}
+
+// activeAt returns the keys whose end is after now, sorted.
+func activeAt[T cmp.Ordered](ends map[T]time.Time, now time.Time) []T {
+	var out []T
+	for v, end := range ends {
+		if end.IsZero() || now.Before(end) {
+			out = append(out, v)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// extend returns ends with the values added until end. A later end stays.
+func extend[T comparable](ends map[T]time.Time, values []T, end time.Time) map[T]time.Time {
+	out := maps.Clone(ends)
+	if out == nil {
+		out = map[T]time.Time{}
+	}
+	for _, v := range values {
+		if old, ok := out[v]; ok {
+			out[v] = laterOf(old, end)
+		} else {
+			out[v] = end
+		}
+	}
+	return out
+}
+
+// laterOf returns the later of two ends, where zero means never.
+func laterOf(a, b time.Time) time.Time {
+	if a.IsZero() || b.IsZero() {
+		return time.Time{}
+	}
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
 // NewMemory returns an empty in-memory store.
 func NewMemory() *Memory {
-	return &Memory{bans: map[netip.Addr]Ban{}, seen: map[identity.ClientID]seenTimes{}, now: time.Now}
+	return &Memory{bans: map[netip.Addr]memoryBan{}, seen: map[identity.ClientID]seenTimes{}, now: time.Now}
 }
 
 func (m *Memory) AddBan(_ context.Context, b Ban) error {
@@ -42,20 +95,15 @@ func (m *Memory) AddBan(_ context.Context, b Ban) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := m.now()
-	maps.DeleteFunc(m.bans, func(_ netip.Addr, old Ban) bool { return !old.Active(now) })
-	old := m.bans[b.IP]
-	b.Names = union(old.Names, b.Names)
-	b.ClientIDs = union(old.ClientIDs, b.ClientIDs)
-	m.bans[b.IP] = b
+	maps.DeleteFunc(m.bans, func(_ netip.Addr, old memoryBan) bool { return !old.Active(now) })
+	old, banned := m.bans[b.IP]
+	added := memoryBan{Ban: b, names: extend(old.names, b.Names, b.Expires), ids: extend(old.ids, b.ClientIDs, b.Expires)}
+	if banned {
+		added.Expires = laterOf(old.Expires, b.Expires)
+	}
+	m.bans[b.IP] = added
 	m.rev++
 	return nil
-}
-
-// union returns the distinct values of a and b, sorted, in a new slice.
-func union[T cmp.Ordered](a, b []T) []T {
-	out := slices.Concat(a, b)
-	slices.Sort(out)
-	return slices.Compact(out)
 }
 
 func (m *Memory) BanByClientID(ctx context.Context, id identity.ClientID) (Ban, error) {
@@ -75,17 +123,19 @@ func (m *Memory) BanByClientID(ctx context.Context, id identity.ClientID) (Ban, 
 	return found, nil
 }
 
-func (m *Memory) BannedNames(ctx context.Context) ([]BannedName, error) {
-	bans, err := m.Bans(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (m *Memory) BannedNames(context.Context) ([]BannedName, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	now := m.now()
 	out := []BannedName{}
-	for _, b := range bans {
-		for _, n := range b.Names {
-			out = append(out, BannedName{Name: n, IP: b.IP, Reason: b.Reason, Expires: b.Expires})
+	for _, b := range m.bans {
+		for _, n := range activeAt(b.names, now) {
+			out = append(out, BannedName{Name: n, IP: b.IP, Reason: b.Reason, Expires: b.names[n]})
 		}
 	}
+	slices.SortFunc(out, func(a, b BannedName) int {
+		return cmp.Or(cmp.Compare(a.IP.String(), b.IP.String()), cmp.Compare(a.Name, b.Name))
+	})
 	return out, nil
 }
 
@@ -107,7 +157,7 @@ func (m *Memory) Ban(_ context.Context, ip netip.Addr) (Ban, error) {
 	if !ok || !b.Active(m.now()) {
 		return Ban{}, ErrNotFound
 	}
-	return b, nil
+	return b.at(m.now()), nil
 }
 
 func (m *Memory) Bans(_ context.Context) ([]Ban, error) {
@@ -117,7 +167,7 @@ func (m *Memory) Bans(_ context.Context) ([]Ban, error) {
 	out := make([]Ban, 0, len(m.bans))
 	for _, b := range m.bans {
 		if b.Active(now) {
-			out = append(out, b)
+			out = append(out, b.at(now))
 		}
 	}
 	slices.SortFunc(out, func(a, b Ban) int { return cmp.Compare(a.IP.String(), b.IP.String()) })

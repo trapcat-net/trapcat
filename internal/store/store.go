@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/trapcat-net/trapcat/internal/identity"
@@ -22,8 +23,10 @@ type Ban struct {
 	Created time.Time
 	Expires time.Time // zero means the ban never expires
 
-	Names     []string            // names the banned user was seen with
-	ClientIDs []identity.ClientID // hashed client IDs of the banned user
+	// Names and hashed client IDs that are banned too. When several people
+	// were banned on one IP, theirs can end before the ban does.
+	Names     []string
+	ClientIDs []identity.ClientID
 }
 
 // BannedName is a name that belongs to an active ban.
@@ -51,6 +54,31 @@ func (b Ban) Outlasts(other Ban) bool {
 	return b.Expires.IsZero() || b.Expires.After(other.Expires)
 }
 
+// SameUser finds bans of one person on several IPs, by client ID. It
+// returns the ranges of the other bans for the range of each ban.
+func SameUser(bans []Ban) map[string][]string {
+	byID := map[identity.ClientID][]string{}
+	for _, b := range bans {
+		for _, id := range b.ClientIDs {
+			byID[id] = append(byID[id], b.Range())
+		}
+	}
+	out := map[string][]string{}
+	for _, ranges := range byID {
+		for _, r := range ranges {
+			for _, other := range ranges {
+				if other != r && !slices.Contains(out[r], other) {
+					out[r] = append(out[r], other)
+				}
+			}
+		}
+	}
+	for _, others := range out {
+		slices.Sort(others)
+	}
+	return out
+}
+
 // key returns the address that a ban on ip is stored under.
 func key(ip netip.Addr) netip.Addr { return identity.Network(ip).Addr() }
 
@@ -74,12 +102,18 @@ type Attempt struct {
 // a flood of connections cannot fill the disk.
 const MaxAttempts = 10_000
 
+// sameVisit is how long after a check without a client ID a check with
+// one still belongs to the same visit, because the user logged in.
+const sameVisit = 10 * time.Minute
+
 // Store is where trapcat keeps its data. Implementations must be safe
 // for concurrent use.
 type Store interface {
-	// AddBan creates or replaces the ban for b.IP. Names and client IDs
-	// already known for an active ban are kept, and those in b are added.
-	// It also deletes expired bans, so their data is not kept forever.
+	// AddBan bans b.IP and the names and client IDs in b until b.Expires.
+	// It never shortens a ban that is there: the later end counts, for
+	// the IP and for each name and client ID on its own. Reason and
+	// creation time are replaced. It also deletes expired bans, so their
+	// data is not kept forever.
 	AddBan(ctx context.Context, b Ban) error
 	// RemoveBan lifts the ban for ip. It returns ErrNotFound if there is none.
 	RemoveBan(ctx context.Context, ip netip.Addr) error
