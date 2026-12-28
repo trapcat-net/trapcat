@@ -149,3 +149,41 @@ func TestForGame(t *testing.T) {
 		t.Fatalf("answer of %d bytes", n)
 	}
 }
+
+func TestPanel(t *testing.T) {
+	s := commandServer()
+	_, session := form(s, "/v1/simple/sync")
+	session = strings.TrimSpace(session)
+	form(s, "/v1/simple/sync", "session", session, "players", "0\t1\t192.0.2.1\t1\tBoss\n1\t3\t192.0.2.7\t77\tT\xebm\n")
+	panel := func(player, serial, dialog, button, row, input string) string {
+		t.Helper()
+		code, got := form(s, "/v1/simple/panel", "session", session, "player", player, "serial", serial, "admin", "0",
+			"dialog", dialog, "button", button, "row", row, "input", input)
+		if code != http.StatusOK {
+			t.Fatalf("got %d %q", code, got)
+		}
+		return got
+	}
+	for _, step := range []struct{ dialog, button, row, input, want string }{
+		{"0", "0", "0", "", "1 2\nTrapcat\nSelect\nClose\nPlayers online (2)\nBanned players who came back (0)\nBans (0)\n"},
+		{"1", "1", "0", "Players online (2)", "2 2\nPlayers online (2)\nSelect\nBack\nBoss (player 0)\nT\xebm (player 1)\n"},
+		{"2", "1", "1", "T\xebm (player 1)", "3 2\nT\xebm (player 1)\nSelect\nBack\nInfo\nKick\nCooldown\nBan for some time\nBan forever\n"},
+		{"3", "1", "1", "Kick", "4 1\nT\xebm (player 1)\nKick\nBack\nKick T\xebm (player 1)? They can join again at once.\nReason, or leave it empty:\n"},
+		{"4", "1", "-1", "{FF0000}spam", "5 0\nT\xebm (player 1)\nBack\nClose\nKicked T\xebm (player 1). Reason: (FF0000)spam\n"},
+		{"5", "0", "-1", "", "0 0\n\n"},
+		{"5", "0", "-1", "", "0 0\nThe panel is too old. Open it again.\n"},
+	} {
+		if got := panel("0", "1", step.dialog, step.button, step.row, step.input); strings.TrimRight(got, "\n") != strings.TrimRight(step.want, "\n") {
+			t.Fatalf("got %q\nwant %q", got, step.want)
+		}
+	}
+	if got := panel("1", "3", "0", "0", "0", ""); got != "0 0\nYou may not use this command.\n" {
+		t.Fatalf("got %q", got)
+	}
+	if code, _ := form(s, "/v1/simple/panel", "session", session, "player", "0", "serial", "1"); code != http.StatusBadRequest {
+		t.Fatalf("got %d", code)
+	}
+	if code, _ := form(s, "/v1/simple/panel", "player", "0", "serial", "1", "dialog", "0", "button", "0", "row", "0", "input", strings.Repeat("x", maxCommand+1)); code != http.StatusBadRequest {
+		t.Fatalf("got %d", code)
+	}
+}

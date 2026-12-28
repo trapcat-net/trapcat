@@ -113,6 +113,12 @@ func windowTest() error {
 	}
 
 	a := newApp()
+	dir, err := os.MkdirTemp("", "trapcat")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	a.kept, a.path = widths{}, filepath.Join(dir, "columns.json") // not those of whoever runs the test
 	a.showStart()
 	result := make(chan error, 1)
 	go func() {
@@ -298,6 +304,9 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 		return err
 	}
 	snap("online")
+	if err := driveMouse(a); err != nil {
+		return err
+	}
 	if err := onTk(func() error { a.view.showCooldown(); return nil }); err != nil {
 		return err
 	}
@@ -384,6 +393,52 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 		return err
 	}
 	return driveSettings(a, c)
+}
+
+// driveMouse right-clicks a player and drags a column. Player 1 is selected.
+func driveMouse(a *app) error {
+	return onTk(func() error {
+		v := a.view
+		t := v.onlineTable
+		y := 0
+		for ; y < 200 && t.tree.IdentifyItem(50, y) != t.rows[0].id; y += 2 {
+		}
+		if m := v.menuAt("online", t, 50, y); m == nil {
+			return errors.New("no menu on a row")
+		}
+		if p, ok := v.selectedPlayer(); !ok || p.Name != "Admin1" {
+			return fmt.Errorf("a right click selected %+v", p)
+		}
+		names := []string{}
+		for _, i := range v.rowMenu() {
+			names = append(names, i.text)
+		}
+		if got := strings.Join(names, ","); got != "Info,Kick...,Cooldown...,Ban...,,Copy IP Address" {
+			return fmt.Errorf("the menu has %q", got)
+		}
+		if m := v.menuAt("online", t, 50, 5000); m != nil {
+			return errors.New("a menu below the rows")
+		}
+		if m := v.menuAt("online", t, 60, 6); m == nil {
+			return errors.New("no menu on the titles")
+		}
+		t.tree.Selection("set", t.rows[1].id)
+		v.selected()
+
+		usual := t.widths()
+		v.app.kept["online"] = []int{40, 200, 110, 100, 75, 70, 70}
+		v.app.kept.save(v.app.path)
+		v.app.kept = loadWidths(v.app.path)
+		t.setWidths(v.app.kept.fit("online", t.standard()))
+		if got := t.widths(); got[1] != 200 {
+			return fmt.Errorf("the kept widths are not used: %v", got)
+		}
+		v.resetColumns("online", t)
+		if got := t.widths(); got[1] == 200 || len(loadWidths(v.app.path)) != 0 {
+			return fmt.Errorf("not reset: %v, before %v", got, usual)
+		}
+		return nil
+	})
 }
 
 // driveSettings changes what Trapcat is used for, and connects to a server

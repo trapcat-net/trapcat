@@ -2,6 +2,29 @@
 
 Each release is a numbered build, from Build 1 on. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 18 · Paw
+
+A panel in the game: ban, kick and look up players with a few clicks.
+
+### Features
+
+- **Panel in the game:** type `/tc` to see who is online, which banned players came back, and all bans. Pick a player for Info, Kick, Cooldown or a ban, and lift bans, without typing a command. It works with the normal game client; players install nothing
+- **Right click** on a user in the admin window opens a menu with what you can do with them
+- **Columns stay as you leave them** the next time you open the window. A right click on the titles has **Reset Columns**
+
+### Changes
+
+- The toolbar buttons have no frames any more, until the mouse is over them
+- **BANNED PLAYER IS BACK** now stands on a light red line, so nobody misses it
+- The title of the window no longer shows the address of the server, so it is not in your screenshots. Hold the mouse over **Connected** at the bottom to see it
+- The build of Trapcat is at the bottom right
+
+### Notes
+
+- The panel needs this build of Trapcat **and** its new script on the game server. Run `trapcat install-script` with the server's folder again, then restart the game server. If you use `trapcat.inc`, also add `Trapcat_Dialog` to `OnDialogResponse`, see [the guide](https://github.com/trapcat-net/trapcat/tree/main/plugins/pawn)
+- If your gamemode already has a command `/tc`, choose another one with `panel = /trapcat` in `trapcat.ini`
+- The older scripts keep working, without the panel. The database does not change
+
 ## Build 17 · Paw
 
 A setup for Windows, and a brighter cat.

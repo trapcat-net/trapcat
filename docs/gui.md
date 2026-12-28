@@ -29,6 +29,13 @@ ssh -N -L 8787:127.0.0.1:8787 you@your-server
 
 Then connect to `127.0.0.1:8787`.
 
+## The window
+
+- **Right click** on a user for a menu with what you can do with them.
+- **Columns:** drag the line between two titles. Trapcat remembers the widths. To undo it, right-click the
+  titles and choose **Reset Columns**.
+- Hold the mouse over **Connected** at the bottom left to see the address of the server.
+
 ## Came Back
 
 Banned players who came back, and how Trapcat knows. Select one to see the old and new IP

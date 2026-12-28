@@ -183,8 +183,8 @@ func playerDetails(p wire.Player) details {
 func newDetailsPanel(parent *tk.TFrameWidget) *tk.TextWidget {
 	t := parent.Text(tk.Width(38), tk.Wrap("word"), tk.State("disabled"), tk.Font(fontFamily(), 9), tk.Padx(10), tk.Pady(8),
 		tk.Tabs("66"), tk.Background("#f4f2ec"), tk.Relief("sunken"), tk.Borderwidth(2), tk.Cursor("arrow"))
-	t.TagConfigure("alarm", tk.Foreground("#c01010"), tk.Font(fontFamily(), 9, "bold"))
-	t.TagConfigure("title", tk.Font(fontFamily(), 13, "bold"), tk.Spacing3(6))
+	t.TagConfigure("alarm", tk.Foreground("#b00c0c"), tk.Background("#fbdcd8"), tk.Lmargin1(6), tk.Lmargincolor("#fbdcd8"), tk.Spacing1(4), tk.Spacing3(4), tk.Font(fontFamily(), 9, "bold"))
+	t.TagConfigure("title", tk.Spacing1(6), tk.Font(fontFamily(), 13, "bold"), tk.Spacing3(6))
 	t.TagConfigure("row", tk.Lmargin2(66), tk.Spacing1(2), tk.Spacing3(2))
 	t.TagConfigure("label", tk.Foreground("#666666"))
 	box := func(style, background, color string) {

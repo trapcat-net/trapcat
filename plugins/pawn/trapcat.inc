@@ -9,6 +9,8 @@
  *   Trapcat_SetAccount(playerid, account[]) after a login or registration
  *   Trapcat_Ban(playerid, reason[], days, admin[])  to ban someone, days = 0 is forever
  *   Trapcat_Command(playerid, cmdtext[])    in OnPlayerCommandText, for /tcban and the others
+ *   Trapcat_Dialog(playerid, dialogid, response, listitem, inputtext)
+ *                                           in OnDialogResponse, for the panel /tc
  *   Trapcat_SetAdmin(playerid, true)        lets a player use these commands
  *
  * Optional: public OnTrapcatResult(playerid, action, score)
@@ -56,6 +58,11 @@
 	#define TRAPCAT_POLL		(1000)	// ms between questions for new commands
 #endif
 
+// The number of the panel's dialog. No other dialog of the server may have it.
+#if !defined TRAPCAT_DIALOG
+	#define TRAPCAT_DIALOG		(28787)
+#endif
+
 // Who is told the result: OnTrapcatResult in the same script, or with
 // CallRemoteFunction in every script.
 #if !defined TRAPCAT_TELL
@@ -77,6 +84,7 @@ forward Trapcat_Sync();
 forward Trapcat_Poll();
 forward Trapcat_OnPoll(index, status, data[]);
 forward Trapcat_OnCommand(index, status, data[]);
+forward Trapcat_OnPanel(index, status, data[]);
 forward Trapcat_Kick(playerid, start);
 
 static stock const Trapcat_Appeal[] = TRAPCAT_APPEAL;
@@ -90,6 +98,7 @@ static stock
 	Trapcat_Address[65],
 	Trapcat_Token[385],		// already encoded
 	Trapcat_Service[193],	// already encoded
+	Trapcat_Panel[32],		// the command that opens the panel
 	Trapcat_Request[TRAPCAT_BODY + 400],	// not on the stack, which is small
 	Trapcat_URL[128],
 
@@ -124,7 +133,8 @@ static stock
 	Trapcat_PollTime,		// when the running question was sent, 0 = none
 	Trapcat_PollPause,		// questions to skip after a failure
 	bool:Trapcat_IsAdmin[MAX_PLAYERS],
-	Trapcat_Asked[MAX_PLAYERS];	// when a command was sent, 0 = answered
+	Trapcat_Asked[MAX_PLAYERS],	// when a command was sent, 0 = answered
+	Trapcat_Screen[MAX_PLAYERS];	// the dialog of the panel that a player sees, or 0
 
 // ------------------------------------------------------------------- text
 
@@ -275,6 +285,7 @@ stock bool:Trapcat_Init()
 {
 	new line[256], value[256], File:file;
 	Trapcat_Address[0] = Trapcat_Token[0] = Trapcat_Service[0] = '\0';
+	Trapcat_Panel = "/tc";
 	if (fexist(TRAPCAT_FILE) && (file = fopen(TRAPCAT_FILE, io_read)))
 	{
 		while (fread(file, line))
@@ -282,6 +293,7 @@ stock bool:Trapcat_Init()
 			if (Trapcat_Setting(line, "address", value)) strmid(Trapcat_Address, value, 0, strlen(value), sizeof (Trapcat_Address));
 			else if (Trapcat_Setting(line, "token", value)) Trapcat_Encode(Trapcat_Token, value, sizeof (Trapcat_Token));
 			else if (Trapcat_Setting(line, "service", value)) Trapcat_Encode(Trapcat_Service, value, sizeof (Trapcat_Service));
+			else if (Trapcat_Setting(line, "panel", value)) strmid(Trapcat_Panel, value, 0, strlen(value), sizeof (Trapcat_Panel));
 		}
 		fclose(file);
 	}
@@ -311,6 +323,7 @@ stock Trapcat_Check(playerid)
 	Trapcat_Account[playerid][0] = '\0';
 	Trapcat_IsAdmin[playerid] = false;
 	Trapcat_Asked[playerid] = 0;
+	Trapcat_Screen[playerid] = 0;
 	Trapcat_News[playerid] = 1;
 	if (!IsPlayerNPC(playerid)) Trapcat_Ask(playerid);
 }
@@ -332,6 +345,21 @@ stock Trapcat_SetAdmin(playerid, bool:admin)
 	if (IsPlayerConnected(playerid)) Trapcat_IsAdmin[playerid] = admin;
 }
 
+static stock bool:Trapcat_CanAsk(playerid)
+{
+	if (!Trapcat_Ready || !Trapcat_Session[0])
+	{
+		SendClientMessage(playerid, 0xFF6347FF, "Trapcat is not connected. Nothing was done.");
+		return false;
+	}
+	if (Trapcat_Asked[playerid] && gettime() - Trapcat_Asked[playerid] < 10)
+	{
+		SendClientMessage(playerid, 0xFF6347FF, "Wait for the answer to your last command.");
+		return false;
+	}
+	return true;
+}
+
 // Carries out a command such as "/tcban Tom cheating". Returns false if it is
 // not one of Trapcat's, or the player cannot be an admin.
 stock bool:Trapcat_Command(playerid, const cmdtext[])
@@ -342,28 +370,30 @@ stock bool:Trapcat_Command(playerid, const cmdtext[])
 	{
 		if (length == strlen(Trapcat_Commands[i]) && !strcmp(cmdtext, Trapcat_Commands[i], true, length)) found = 1;
 	}
+	if (length && length == strlen(Trapcat_Panel) && !strcmp(cmdtext, Trapcat_Panel, true, length)) found = 2;
 	new bool:admin = Trapcat_IsAdmin[playerid] || IsPlayerAdmin(playerid);
 	if (!found || (!admin && !Trapcat_Account[playerid][0])) return false;
-	if (!Trapcat_Ready || !Trapcat_Session[0])
+	if (found == 2)
 	{
-		SendClientMessage(playerid, 0xFF6347FF, "Trapcat is not connected. Nothing was done.");
+		Trapcat_AskPanel(playerid, 0, 0, 0, "");
 		return true;
 	}
-	if (Trapcat_Asked[playerid] && gettime() - Trapcat_Asked[playerid] < 10)
-	{
-		SendClientMessage(playerid, 0xFF6347FF, "Wait for the answer to your last command.");
-		return true;
-	}
+	if (!Trapcat_CanAsk(playerid)) return true;
 	new text[128 * 3 + 1];
 	Trapcat_Encode(text, cmdtext, sizeof (text));
 	format(Trapcat_Request, sizeof (Trapcat_Request), "token=%s&session=%s&player=%d&serial=%d&admin=%d&command=%s", Trapcat_Token, Trapcat_Session, playerid, Trapcat_Start[playerid], admin ? 1 : 0, text);
-	format(Trapcat_URL, sizeof (Trapcat_URL), "%s/v1/simple/command", Trapcat_Address);
-	Trapcat_Asked[playerid] = gettime();
-	if (!HTTP(Trapcat_Start[playerid] * MAX_PLAYERS + playerid, HTTP_POST, Trapcat_URL, Trapcat_Request, "Trapcat_OnCommand"))
-	{
-		Trapcat_Asked[playerid] = 0;
-		SendClientMessage(playerid, 0xFF6347FF, "Trapcat could not be asked. Nothing was done.");
-	}
+	Trapcat_AskFor(playerid, "command", "Trapcat_OnCommand");
+	return true;
+}
+
+// Goes on after an answer to the panel. Returns false if the dialog is not
+// Trapcat's.
+stock bool:Trapcat_Dialog(playerid, dialogid, response, listitem, const inputtext[])
+{
+	if (dialogid != TRAPCAT_DIALOG) return false;
+	new screen = Trapcat_Screen[playerid];
+	Trapcat_Screen[playerid] = 0;
+	if (screen) Trapcat_AskPanel(playerid, screen, response ? 1 : 0, listitem, inputtext);
 	return true;
 }
 
@@ -603,6 +633,57 @@ public Trapcat_OnPoll(index, status, data[])
 		Trapcat_KickSoon(playerid);
 	}
 	if (more && !fresh) Trapcat_SendPoll();
+	return 1;
+}
+
+// Sends Trapcat_Request for an admin.
+static stock Trapcat_AskFor(playerid, const path[], const callback[])
+{
+	format(Trapcat_URL, sizeof (Trapcat_URL), "%s/v1/simple/%s", Trapcat_Address, path);
+	Trapcat_Asked[playerid] = gettime();
+	if (!HTTP(Trapcat_Start[playerid] * MAX_PLAYERS + playerid, HTTP_POST, Trapcat_URL, Trapcat_Request, callback))
+	{
+		Trapcat_Asked[playerid] = 0;
+		SendClientMessage(playerid, 0xFF6347FF, "Trapcat could not be asked. Nothing was done.");
+	}
+}
+
+// Trapcat decides what the panel shows and what its buttons do, and checks
+// each time that the player is an admin. Screen 0 opens the panel.
+static stock Trapcat_AskPanel(playerid, screen, button, row, const input[])
+{
+	if (!Trapcat_CanAsk(playerid)) return;
+	new text[128 * 3 + 1];
+	Trapcat_Encode(text, input, sizeof (text));
+	format(Trapcat_Request, sizeof (Trapcat_Request), "token=%s&session=%s&player=%d&serial=%d&admin=%d&dialog=%d&button=%d&row=%d&input=%s", Trapcat_Token, Trapcat_Session, playerid, Trapcat_Start[playerid], Trapcat_IsAdmin[playerid] || IsPlayerAdmin(playerid) ? 1 : 0, screen, button, row, text);
+	Trapcat_AskFor(playerid, "panel", "Trapcat_OnPanel");
+}
+
+public Trapcat_OnPanel(index, status, data[])
+{
+	new playerid = index % MAX_PLAYERS;
+	if (!IsPlayerConnected(playerid) || index / MAX_PLAYERS != Trapcat_Start[playerid]) return 1;
+	Trapcat_Asked[playerid] = 0;
+	if (status != 200)
+	{
+		SendClientMessage(playerid, 0xFF6347FF, status == 404 ? ("The panel needs Trapcat Build 18 or newer.") : ("Trapcat does not answer. Check whether the command worked."));
+		return 1;
+	}
+	// Number and kind of the dialog, title, left and right button, text.
+	new word[16], title[145], left[16], right[16], pos = Trapcat_Word(data, 0, word, sizeof (word));
+	new screen = strval(word);
+	pos = Trapcat_Line(data, pos, word, sizeof (word));
+	new style = strval(word);
+	pos = Trapcat_Line(data, pos, title, sizeof (title));
+	if (!screen)
+	{
+		if (title[0]) SendClientMessage(playerid, 0xFF6347FF, title);
+		return 1;
+	}
+	pos = Trapcat_Line(data, pos, left, sizeof (left));
+	pos = Trapcat_Line(data, pos, right, sizeof (right));
+	Trapcat_Screen[playerid] = screen;
+	ShowPlayerDialog(playerid, TRAPCAT_DIALOG, style, title, data[pos], left, right);
 	return 1;
 }
 

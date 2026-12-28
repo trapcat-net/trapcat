@@ -20,6 +20,7 @@ const (
 	maxCommand  = 512 // bytes
 	chatLine    = 128 // characters
 	chatMessage = 1300
+	dialogLine  = 90
 	maxPlayerID = 100_000
 )
 
@@ -58,6 +59,33 @@ func (s *Server) simpleCommand(w http.ResponseWriter, r *http.Request, form url.
 	}
 	text, _ := s.Console.RunInGame(r.Context(), form.Get("session"), id, serial, form.Get("admin") == "1", line)
 	s.writeText(w, http.StatusOK, forGame(text))
+}
+
+// simplePanel opens the panel of an admin in the game, or goes on after an
+// answer to one of its dialogs. The answer has the number and kind of the
+// next dialog in the first line, then the title, the two buttons, and the
+// text. Number 0 is no dialog, and then the second line is for the chat.
+func (s *Server) simplePanel(w http.ResponseWriter, r *http.Request, form url.Values) {
+	n := map[string]int{}
+	for _, field := range []string{"player", "serial", "dialog", "button", "row"} {
+		var err error
+		if n[field], err = strconv.Atoi(form.Get(field)); err != nil {
+			s.writeText(w, http.StatusBadRequest, "error: "+field+": must be a whole number")
+			return
+		}
+	}
+	if len(form.Get("input")) > maxCommand {
+		s.writeText(w, http.StatusBadRequest, fmt.Sprintf("error: input: must be at most %d bytes", maxCommand))
+		return
+	}
+	d, message := s.Console.Panel(r.Context(), form.Get("session"), n["player"], n["serial"], form.Get("admin") == "1",
+		console.PanelAnswer{Number: n["dialog"], Left: n["button"] == 1, Row: n["row"], Input: form.Get("input")})
+	if d.Number == 0 {
+		s.writeText(w, http.StatusOK, "0 0\n"+firstLine(forGame(message)))
+		return
+	}
+	s.writeText(w, http.StatusOK, fmt.Sprintf("%d %d\n%s\n%s\n%s\n%s",
+		d.Number, d.Kind, firstLine(forGame(d.Title)), d.Left, d.Right, wrapForGame(d.Text, dialogLine)))
 }
 
 // simpleSync takes the news about the players of a game server. Each line of
@@ -111,15 +139,17 @@ func firstLine(s string) string {
 }
 
 // forGame wraps text for a chat, in the code page that older games use.
-func forGame(text string) string {
+func forGame(text string) string { return wrapForGame(text, chatLine) }
+
+func wrapForGame(text string, width int) string {
 	lines := []string{}
 	for line := range strings.Lines(text) {
 		line = strings.TrimRight(line, "\n")
-		for len([]rune(line)) > chatLine {
+		for len([]rune(line)) > width {
 			r := []rune(line)
-			at := strings.LastIndex(string(r[:chatLine]), " ")
+			at := strings.LastIndex(string(r[:width]), " ")
 			if at <= 0 {
-				at = len(string(r[:chatLine]))
+				at = len(string(r[:width]))
 			}
 			lines = append(lines, line[:at])
 			line = strings.TrimSpace(line[at:])

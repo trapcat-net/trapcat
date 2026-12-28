@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -39,9 +40,46 @@ func TestBack(t *testing.T) {
 	if got := d.String(); !strings.HasPrefix(got, "BANNED PLAYER IS BACK\nTom_2 is Tom\n") || !strings.Contains(got, "\nResult: Let in (trial), 90 of 100") {
 		t.Fatalf("got %q", got)
 	}
-	if got := statusText(true); got != "TRIAL MODE, nobody is blocked" {
-		t.Fatalf("got %q", got)
+}
+
+func TestStatusText(t *testing.T) {
+	for _, tt := range []struct {
+		trial      bool
+		path, host string
+		want       string
+	}{
+		{true, "config.yaml", "127.0.0.1:8787", "TRIAL MODE, nobody is blocked"},
+		{false, "config.yaml", "127.0.0.1:8787", "Connected to this computer"},
+		{false, "", "localhost:8787", "Connected"}, // perhaps a tunnel
+		{false, "", "[::1]:8787", "Connected"},
+		{false, "", "203.0.113.7:8787", "Connected to another server"},
+		{false, "", "trapcat.example", "Connected to another server"},
+	} {
+		if got := statusText(tt.trial, tt.path, tt.host); got != tt.want {
+			t.Errorf("%+v: got %q", tt, got)
+		}
 	}
+}
+
+func TestWidths(t *testing.T) {
+	standard := []int{100, 200}
+	path := filepath.Join(t.TempDir(), "new", "columns.json")
+	widths{"a": {150, 150}, "large": {300, 900}, "narrow": {1, 5000}, "old": {5}, "bad": {-1, 200}}.save(path)
+	w := loadWidths(path)
+	for name, want := range map[string][]int{"a": {150, 150}, "large": {75, 225}, "narrow": {20, 299}, "old": standard, "bad": standard, "none": standard} {
+		if got := w.fit(name, standard); !slices.Equal(got, want) {
+			t.Errorf("%s: got %v, want %v", name, got, want)
+		}
+	}
+	for _, broken := range []string{"{", "null", `{"a":"b"}`} {
+		if err := os.WriteFile(path, []byte(broken), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := loadWidths(path); got == nil || len(got) != 0 {
+			t.Errorf("%s: got %v", broken, got)
+		}
+	}
+	widths{}.save("") // no place to keep them
 }
 
 func TestTrustedRow(t *testing.T) {

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"net"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -41,18 +43,33 @@ func backRow(a wire.Attempt) []string {
 }
 
 // statusText is the first cell at the bottom of the window.
-func statusText(trial bool) string {
-	if trial {
+func statusText(trial bool, path, host string) string {
+	switch {
+	case trial:
 		return "TRIAL MODE, nobody is blocked"
+	case path != "":
+		return "Connected to this computer"
+	case isLoopback(host): // or, through a tunnel, another one
+		return "Connected"
+	default:
+		return "Connected to another server"
 	}
-	return "Connected"
+}
+
+// isLoopback reports whether a host is an address such as "127.0.0.1:8787".
+func isLoopback(host string) bool {
+	if name, _, err := net.SplitHostPort(host); err == nil {
+		host = name
+	}
+	ip, err := netip.ParseAddr(strings.Trim(host, "[]"))
+	return host == "localhost" || (err == nil && ip.IsLoopback())
 }
 
 func serverText(p wire.Players) string {
 	if !p.Connected {
 		return "No game server connected"
 	}
-	return "Game server: " + count(len(p.Players), "player") + " online"
+	return count(len(p.Players), "player") + " online"
 }
 
 func result(action string) string {

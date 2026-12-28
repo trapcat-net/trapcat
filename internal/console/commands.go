@@ -44,6 +44,9 @@ func init() {
 
 func cmdHelp(_ context.Context, _ *Console, from caller, _ string) (string, error) {
 	lines := []string{"PLAYER is a name, a part of it, or the player's number."}
+	if from.player != nil {
+		lines = append(lines, "/tc: open the panel, to do all this with the mouse")
+	}
 	for _, cmd := range commands {
 		if cmd.terminal && from.player != nil {
 			continue

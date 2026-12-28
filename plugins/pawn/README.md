@@ -39,8 +39,12 @@ empty, 0 days is forever, and it also kicks:
 CallRemoteFunction("TrapcatBan", "isi", playerid, "cheating", 7);
 ```
 
-**Commands.** Server (RCON) admins, and the accounts under `commands: admins:` in the Trapcat
-config, can use `/tcban`, `/tctban`, `/tckick`, `/tccd`, `/tcunban`, `/tcinfo` and `/tchelp` in the
+**Panel and commands.** `/tc` opens a panel with who is online, which banned players came back, and all
+bans. Pick a player to see their provider and country, or to kick or ban them. If your gamemode has a `/tc` of its own,
+add for example `panel = /trapcat` to `scriptfiles/trapcat.ini`.
+
+Server (RCON) admins, and the accounts under `commands: admins:` in the Trapcat
+config, can use `/tc`, `/tcban`, `/tctban`, `/tckick`, `/tccd`, `/tcunban`, `/tcinfo` and `/tchelp` in the
 game. If your gamemode has admin levels of its own, let it decide instead, after the login:
 
 ```pawn
@@ -77,8 +81,14 @@ change another setting, compile it yourself with your server's library.
 | `Trapcat_SetAccount(playerid, account)` | After a correct password or a new registration |
 | `Trapcat_Ban(playerid, reason, days, admin)` | In your ban command. Also kicks; without `days` the ban is forever. `admin` is optional: the name of who bans |
 
-For the commands, add `if (Trapcat_Command(playerid, cmdtext)) return 1;` to
-`OnPlayerCommandText`. `Trapcat_SetAdmin(playerid, true)` lets a player use them until they leave.
+For the commands and the panel `/tc`, add `if (Trapcat_Command(playerid, cmdtext)) return 1;` to
+`OnPlayerCommandText`, and to `OnDialogResponse`:
+
+```pawn
+if (Trapcat_Dialog(playerid, dialogid, response, listitem, inputtext)) return 1;
+```
+
+The panel uses dialog number 28787. If your script has that one, define another as `TRAPCAT_DIALOG`. `Trapcat_SetAdmin(playerid, true)` lets a player use them until they leave.
 
 The server log then says `[trapcat] Connected`. If it says `NOT RUNNING` or
 `NOT WORKING`, the same line tells you why.

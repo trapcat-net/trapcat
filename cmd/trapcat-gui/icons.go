@@ -37,7 +37,7 @@ func (a *app) newTool(parent *tk.FrameWidget, icon, text string, do func()) *too
 	t := &tool{on: a.icons.get(icon), enabled: true}
 	t.off = t.on
 	t.button = parent.Button(tk.Txt(text), tk.Image(t.on), tk.Compound("top"), tk.Width(64), tk.Height(50),
-		tk.Relief("raised"), tk.Borderwidth(2), tk.Font(fontFamily(), 9), tk.Command(do))
+		tk.Relief("flat"), tk.Overrelief("raised"), tk.Borderwidth(1), tk.Font(fontFamily(), 9), tk.Command(do))
 	tk.Pack(t.button, tk.Side("left"), tk.Padx(1), tk.Pady(3))
 	return t
 }

@@ -25,6 +25,7 @@ type Store interface {
 	Ban(ctx context.Context, ip netip.Addr) (store.Ban, error)
 	BanByClientID(ctx context.Context, id identity.ClientID) (store.Ban, error)
 	Bans(ctx context.Context) ([]store.Ban, error)
+	Attempts(ctx context.Context, limit int) ([]store.Attempt, error)
 	FindTrusted(ctx context.Context, id identity.ClientID, ip netip.Addr, name string) (store.Trusted, error)
 }
 
@@ -40,6 +41,7 @@ type Console struct {
 	mu        sync.Mutex
 	sessions  map[string]*session
 	cooldowns []Cooldown
+	dialogs   int // number of the last dialog of a panel
 }
 
 // Options are the settings of a Console.
@@ -78,15 +80,24 @@ func (c *Console) Run(ctx context.Context, line string) (string, bool) {
 // RunInGame carries out a command that a player typed. The game server can
 // vouch that they are an admin; otherwise their account must be in the config.
 func (c *Console) RunInGame(ctx context.Context, sessionID string, id, serial int, vouched bool, line string) (string, bool) {
+	from, refused := c.inGame(ctx, sessionID, id, serial, vouched, line)
+	if refused != "" {
+		return refused, false
+	}
+	return c.run(ctx, from, line)
+}
+
+// inGame returns the player who typed a command, or why they may not.
+func (c *Console) inGame(ctx context.Context, sessionID string, id, serial int, vouched bool, line string) (from caller, refused string) {
 	p, ok := c.player(sessionID, id, serial)
 	if !ok {
-		return "Trapcat does not know you yet. Try again in a few seconds.", false
+		return caller{}, "Trapcat does not know you yet. Try again in a few seconds."
 	}
 	if !vouched && !c.isAdmin(p.ClientID) {
 		c.log.WarnContext(ctx, "command refused: not an admin", "by", p.Name, "ip", p.IP, "command", line)
-		return "You may not use this command.", false
+		return caller{}, "You may not use this command."
 	}
-	return c.run(ctx, caller{by: p.Name, session: sessionID, player: &p}, line)
+	return caller{by: p.Name, session: sessionID, player: &p}, ""
 }
 
 func (c *Console) isAdmin(id identity.ClientID) bool {
@@ -108,6 +119,11 @@ func (c *Console) run(ctx context.Context, from caller, line string) (string, bo
 		return "This command works only in the terminal.", false
 	}
 	answer, err := cmd.do(ctx, c, from, rest)
+	return c.finish(ctx, from, line, answer, err)
+}
+
+// finish writes a command to the log and returns what to tell the admin.
+func (c *Console) finish(ctx context.Context, from caller, line, answer string, err error) (string, bool) {
 	var no refusal
 	switch {
 	case err == nil:

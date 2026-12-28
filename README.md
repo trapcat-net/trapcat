@@ -132,6 +132,8 @@ You see it in the admin window, on Discord, with `trapcat back` and in the log. 
 
 With the [script for game servers](plugins/pawn/), admins can act without leaving the game. The same commands work without the slash in the **Terminal** tab of the admin window, and on the server as `trapcat tcban ...`.
 
+**`/tc` opens a panel:** who is online, who came back, and all bans. Pick a player to kick or ban them with a few clicks. Or type a command:
+
 | Command | What it does |
 |---|---|
 | `/tcban Tom cheating` | Ban forever, by account, name and IP |
@@ -341,7 +343,7 @@ assets/             logo and wordmark
 - [x] Trapcat commands in the game and in the admin window
 - [x] Admin window with icons, and who is online with one click to kick or ban
 - [x] Setup for Windows that asks what you protect
-- [ ] A Trapcat panel in the game
+- [x] A Trapcat panel in the game
 - [ ] nftables blocking
 - [ ] TCP/IP fingerprinting
 - [ ] Integrations for more multiplayer game platforms

@@ -5,6 +5,8 @@ PLAYERS ON YOUR SERVER
   Type these in the game, or without the slash in the tab Terminal of the admin
   window. In a terminal on the computer that runs Trapcat: trapcat tcban ...
 
+  /tc                               open the panel: players online, who came back, bans
+                                    (only in the game)
   /tcban PLAYER [REASON]            ban forever
   /tctban PLAYER TIME [REASON]      ban for some time: 30m, 12h, 7d; only a number is days
   /tckick PLAYER [REASON]           kick
@@ -71,7 +73,7 @@ FOR SCRIPTS IN PAWN
     CallRemoteFunction("TrapcatLogin", "ii", playerid, accountid);
                                     after a login: tells Trapcat the account
     CallRemoteFunction("TrapcatAdmin", "ii", playerid, 1);
-                                    lets this player use /tcban and the others
+                                    lets this player use /tc, /tcban and the others
     CallRemoteFunction("TrapcatBan", "isi", playerid, "cheating", 7);
                                     bans for 7 days, 0 is forever, and kicks
 
@@ -80,5 +82,7 @@ FOR SCRIPTS IN PAWN
     Trapcat_Check(playerid)                     when a player joins
     Trapcat_SetAccount(playerid, "77")          after a login
     Trapcat_Ban(playerid, "cheating", 7, "Admin1")   bans and kicks
-    Trapcat_Command(playerid, cmdtext)          in OnPlayerCommandText, for /tcban and the others
+    Trapcat_Command(playerid, cmdtext)          in OnPlayerCommandText, for /tc, /tcban and the others
+    Trapcat_Dialog(playerid, dialogid, response, listitem, inputtext)
+                                                in OnDialogResponse, for the panel /tc
     Trapcat_SetAdmin(playerid, true)            lets this player use them

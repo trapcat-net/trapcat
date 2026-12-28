@@ -45,12 +45,15 @@ type app struct {
 	icons icons
 	page  *tk.TFrameWidget // current contents of the window
 	view  *view            // nil on the start screen
+	kept  widths           // of the columns
+	path  string           // where they are kept
 }
 
 func newApp() *app {
 	useNativeTheme()
 	softSelection()
-	a := &app{logo: tk.NewPhoto(tk.Data(logo)), icons: icons{}}
+	a := &app{logo: tk.NewPhoto(tk.Data(logo)), icons: icons{}, path: widthsPath()}
+	a.kept = loadWidths(a.path)
 	tk.App.Configure(tk.Padx(0), tk.Pady(0))
 	tk.App.IconPhoto(tk.DefaultIcon(), a.logo) // also for dialogs
 	return a

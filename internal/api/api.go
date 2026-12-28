@@ -64,6 +64,7 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("GET /v1/players", s.auth(s.players))
 		mux.HandleFunc("POST /v1/commands", s.auth(s.command))
 		mux.HandleFunc("POST /v1/simple/command", s.simple(s.simpleCommand, "session", "player", "serial", "admin", "command"))
+		mux.HandleFunc("POST /v1/simple/panel", s.simple(s.simplePanel, "session", "player", "serial", "admin", "dialog", "button", "row", "input"))
 		mux.HandleFunc("POST /v1/simple/sync", s.simple(s.simpleSync, "service", "session", "players"))
 	}
 	return mux

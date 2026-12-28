@@ -43,6 +43,7 @@ type session struct {
 	service string
 	last    time.Time
 	players map[int]Player
+	panels  map[int]shown // by the number of the admin
 }
 
 // Kick tells a script to kick a player.
@@ -74,6 +75,7 @@ func (c *Console) Sync(service, sessionID string, joined []Player, left []int) (
 	s.last = now
 	for _, id := range left {
 		delete(s.players, id)
+		delete(s.panels, id)
 	}
 	for _, p := range joined {
 		old, known := s.players[p.ID]
@@ -108,7 +110,7 @@ func (c *Console) newSession(service string, now time.Time) string {
 	raw := make([]byte, 8)
 	_, _ = rand.Read(raw) // never fails
 	id := hex.EncodeToString(raw)
-	c.sessions[id] = &session{id: id, service: service, last: now, players: map[int]Player{}}
+	c.sessions[id] = &session{id: id, service: service, last: now, players: map[int]Player{}, panels: map[int]shown{}}
 	return id
 }
 

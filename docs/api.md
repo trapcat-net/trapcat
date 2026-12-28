@@ -304,6 +304,19 @@ When a player types a command, send `POST /v1/simple/command` with `session`, `p
 their client ID must be under `commands: admins:` in the config. Show the answer only to that player: it can
 hold an IP address. Both answers use the Windows-1252 code page.
 
+For the panel `/tc`, send `POST /v1/simple/panel` with `session`, `player`, `serial` and `admin` as above, and:
+
+| Field | Meaning |
+|---|---|
+| `dialog` | `0` opens the panel. Later, the number of the dialog that the player answered |
+| `button` | `1` for the left button or a row of a list, `0` for the right button |
+| `row` | Which row of a list, from 0. Otherwise `-1` |
+| `input` | What the player typed |
+
+The first line of the answer has the number of the next dialog and its kind: `0` text, `1` text with an
+input, `2` list. Then follow the title, the left button and the right button, each on a line, and the text
+or the rows. If the number is `0`, show no dialog; the second line, if there is one, is a message for the player.
+
 ## GET /v1/players
 
 Lists who is on the game servers that send `/v1/simple/sync`.

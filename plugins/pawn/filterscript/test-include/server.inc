@@ -31,9 +31,11 @@ native IsPlayerAdmin(playerid);
 native GetPlayerName(playerid, name[], len = sizeof name);
 native GetPlayerIp(playerid, ip[], len = sizeof ip);
 native SendClientMessage(playerid, color, const message[]);
+native ShowPlayerDialog(playerid, dialogid, style, const caption[], const info[], const button1[], const button2[]);
 native Kick(playerid);
 
 forward OnGameModeInit();
 forward OnFilterScriptInit();
 forward OnPlayerConnect(playerid);
 forward OnPlayerCommandText(playerid, cmdtext[]);
+forward OnDialogResponse(playerid, dialogid, response, listitem, inputtext[]);

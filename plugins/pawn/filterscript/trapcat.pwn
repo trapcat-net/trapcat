@@ -10,7 +10,7 @@
  *
  *   CallRemoteFunction("TrapcatLogin", "ii", playerid, accountid);
  *
- * To let your own admins use /tcban and the other commands, add this too:
+ * To let your own admins use the panel /tc and the commands, add this too:
  *
  *   CallRemoteFunction("TrapcatAdmin", "ii", playerid, 1);
  */
@@ -44,6 +44,11 @@ public OnPlayerConnect(playerid)
 public OnPlayerCommandText(playerid, cmdtext[])
 {
 	return Trapcat_Command(playerid, cmdtext) ? 1 : 0;
+}
+
+public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
+{
+	return Trapcat_Dialog(playerid, dialogid, response, listitem, inputtext) ? 1 : 0;
 }
 
 // 1 lets a player use the commands until they leave, 0 takes it back.

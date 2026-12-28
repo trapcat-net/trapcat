@@ -11,6 +11,7 @@ import (
 
 	"github.com/trapcat-net/trapcat/internal/client"
 	"github.com/trapcat-net/trapcat/internal/config"
+	"github.com/trapcat-net/trapcat/internal/version"
 	"github.com/trapcat-net/trapcat/internal/wire"
 )
 
@@ -61,6 +62,7 @@ type view struct {
 	back         *tk.TLabelWidget
 	active       *tk.TLabelWidget
 	updated      *tk.TLabelWidget
+	statusText   string
 	message      string // what a button did, shown in status for a while
 	messageUntil time.Time
 	unban        *tool
@@ -78,7 +80,7 @@ func (a *app) showView(c *client.Client, path, use string) {
 		tk.App.Configure(tk.Mnu("")) // a second menu would make the window too tall
 		tk.Update()                  // lets other events run, so the old view must still be whole
 	}
-	p := a.newPage("Trapcat - " + c.Host())
+	p := a.newPage("Trapcat")
 	v := &view{app: a, c: c, path: path, use: use}
 	v.ctx, v.cancel = context.WithCancel(context.Background())
 	a.view = v
@@ -114,6 +116,7 @@ func (a *app) showView(c *client.Client, path, use string) {
 		tk.Pack(l, tk.Side(side), tk.Fill("x"), tk.Expand(grow), tk.Padx(1))
 		return l
 	}
+	cell("right", false).Configure(tk.Txt("Trapcat Build "+version.Build), tk.Image(a.icons.get("cat-16")), tk.Compound("left"))
 	v.updated = cell("right", false)
 	v.active = cell("right", false)
 	v.back = cell("right", false)
@@ -121,7 +124,10 @@ func (a *app) showView(c *client.Client, path, use string) {
 		v.server = cell("right", false)
 	}
 	v.status = cell("left", true)
-	v.status.Configure(tk.Txt("Connecting..."))
+	v.setStatus("Connecting...")
+	// The address is only shown on request: admins share pictures of the window.
+	tk.Bind(v.status, "<Enter>", tk.Command(func() { v.status.Configure(tk.Txt("Connected to " + c.Host())) }))
+	tk.Bind(v.status, "<Leave>", tk.Command(func() { v.status.Configure(tk.Txt(v.statusText)) }))
 
 	v.details = newDetailsPanel(p)
 	tk.Pack(v.details, tk.Side("right"), tk.Fill("y"), tk.Padx("0 4"), tk.Pady("6 0"))
@@ -134,11 +140,11 @@ func (a *app) showView(c *client.Client, path, use string) {
 	v.banPage = v.tabs.TFrame()
 	v.trustedPage = v.tabs.TFrame()
 	v.terminalPage = v.tabs.TFrame()
-	v.backTable = newTable(v.backPage, backColumns, v.selected)
-	v.attemptTable = newTable(v.attemptPage, attemptColumns, v.selected)
-	v.onlineTable = newTable(v.onlinePage, onlineColumns, v.selected)
-	v.banTable = newTable(v.banPage, banColumns, v.selected)
-	v.trustedTable = newTable(v.trustedPage, trustedColumns, v.selected)
+	v.backTable = v.newTable("back", v.backPage, backColumns)
+	v.attemptTable = v.newTable("attempt", v.attemptPage, attemptColumns)
+	v.onlineTable = v.newTable("online", v.onlinePage, onlineColumns)
+	v.banTable = v.newTable("ban", v.banPage, banColumns)
+	v.trustedTable = v.newTable("trusted", v.trustedPage, trustedColumns)
 	v.terminal = newTerminal(v)
 	v.nameTabs()
 	tk.Bind(v.tabs, "<<NotebookTabChanged>>", tk.Command(v.selected))
@@ -250,6 +256,13 @@ func (v *view) background(work func() error, done func(error)) {
 	}()
 }
 
+func (v *view) setStatus(text string) {
+	if text != v.statusText {
+		v.statusText = text
+		v.status.Configure(tk.Txt(text))
+	}
+}
+
 func (v *view) refresh() {
 	if v.updating || v.ctx.Err() != nil {
 		return
@@ -276,7 +289,7 @@ func (v *view) refresh() {
 	}, func(err error) {
 		v.updating = false
 		if err != nil {
-			v.status.Configure(tk.Txt("Not updated: " + err.Error()))
+			v.setStatus("Not updated: " + err.Error())
 			return
 		}
 		if v.path == "" && v.use == "" && bans.Use != "" {
@@ -327,11 +340,11 @@ func (v *view) show(attempts []wire.Attempt, list wire.Bans, trusted []wire.Trus
 	v.trustedTable.fill(rows)
 	v.selected()
 	v.nameTabs()
-	status := statusText(list.Trial)
+	status := statusText(list.Trial, v.path, v.c.Host())
 	if time.Now().Before(v.messageUntil) {
 		status = v.message
 	}
-	v.status.Configure(tk.Txt(status))
+	v.setStatus(status)
 	if v.game() {
 		v.server.Configure(tk.Txt(serverText(players)))
 	}
@@ -580,8 +593,9 @@ func (v *view) changed(failure string, err error) {
 
 // table is a list with columns and a scrollbar.
 type table struct {
-	tree *tk.TTreeviewWidget
-	rows []row
+	tree    *tk.TTreeviewWidget
+	columns []column
+	rows    []row
 }
 
 type row struct {
@@ -591,27 +605,29 @@ type row struct {
 	icon  *tk.Img
 }
 
-func newTable(parent *tk.TFrameWidget, columns []column, onSelect func()) *table {
+func (v *view) newTable(name string, parent *tk.TFrameWidget, columns []column) *table {
 	ids := make([]string, len(columns))
 	for i := range columns {
 		ids[i] = strconv.Itoa(i)
 	}
 	bar := parent.TScrollbar()
 	tk.Pack(bar, tk.Side("right"), tk.Fill("y"))
-	t := &table{tree: parent.TTreeview(tk.Columns(ids), tk.Show("tree headings"), tk.Selectmode("browse"),
+	t := &table{columns: columns, tree: parent.TTreeview(tk.Columns(ids), tk.Show("tree headings"), tk.Selectmode("browse"),
 		tk.Yscrollcommand(func(e *tk.Event) { e.ScrollSet(bar) }))}
 	tk.Pack(t.tree, tk.Fill("both"), tk.Expand(true))
 	bar.Configure(tk.Command(func(e *tk.Event) { e.Yview(t.tree) }))
 	t.tree.Column("#0", tk.Width(40), tk.Stretch(false)) // the icon
 	for i, c := range columns {
-		t.tree.Column(i, tk.Anchor("w"), tk.Width(c.width))
+		t.tree.Column(i, tk.Anchor("w"))
 		t.tree.Heading(i, tk.Txt(c.title), tk.Anchor("w"))
 	}
+	t.setWidths(v.app.kept.fit(name, t.standard()))
 	t.tree.TagConfigure("block", tk.Foreground("#b00000"), tk.Background("#fdeaea"))
 	t.tree.TagConfigure("trial", tk.Foreground("#805000"), tk.Background("#fff5df"))
 	t.tree.TagConfigure("flag", tk.Foreground("#805000"), tk.Background("#fff5df"))
 	t.tree.TagConfigure("vpn", tk.Foreground("#4a25b0"), tk.Background("#f0ebff"))
-	tk.Bind(t.tree, "<<TreeviewSelect>>", tk.Command(onSelect))
+	tk.Bind(t.tree, "<<TreeviewSelect>>", tk.Command(v.selected))
+	v.bindMouse(name, t)
 	return t
 }
 
