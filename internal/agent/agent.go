@@ -17,6 +17,7 @@ import (
 
 	"github.com/trapcat-net/trapcat/internal/api"
 	"github.com/trapcat-net/trapcat/internal/config"
+	"github.com/trapcat-net/trapcat/internal/console"
 	"github.com/trapcat-net/trapcat/internal/enforce"
 	"github.com/trapcat-net/trapcat/internal/event"
 	"github.com/trapcat-net/trapcat/internal/honeypot"
@@ -51,6 +52,9 @@ type Agent struct {
 	Trial bool
 	// ServerBans follows the game server's own bans, or is nil.
 	ServerBans *serverbans.Follower
+
+	// Console carries out the commands of admins, or is nil.
+	Console *console.Console
 
 	networks networks       // who owns an address, for reports
 	lists    []*watchedList // downloaded lists, reloaded when their files change
@@ -91,6 +95,9 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 		networks:     networks{provider: providers, lists: lists},
 		lists:        watched,
 	}
+	a.Console = console.New(st, log, console.Options{
+		Admins: cfg.Commands.AdminIDs(), Trial: a.Trial, Describe: a.networks.describe,
+	})
 	if cfg.ServerBans.Enabled() {
 		a.ServerBans = serverbans.New(cfg.ServerBans, st, log)
 	}
@@ -183,6 +190,9 @@ func (a *Agent) learnClientID(ctx context.Context, ev event.Event, t *store.Trus
 // nothing else is enough to block, it returns an error instead of letting
 // the user in, so that the service uses its own copy of the ban list.
 func (a *Agent) Handle(ctx context.Context, ev event.Event) (score.Decision, error) {
+	if d, ok := a.cooldown(ctx, ev); ok {
+		return d, nil
+	}
 	d, trusted, err := a.evaluate(ctx, ev)
 	if err != nil && d.Action != score.Block {
 		return d, err
@@ -270,7 +280,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		if err != nil {
 			return errors.Join(err, a.Close())
 		}
-		srv := &api.Server{Judge: a, Store: a.Store, Services: a.Services, Token: a.API.Token, Trial: a.Trial, Log: a.Log}
+		srv := &api.Server{Judge: a, Store: a.Store, Services: a.Services, Token: a.API.Token, Trial: a.Trial, Console: a.Console, Log: a.Log}
 		wg.Go(func() {
 			if err := srv.Serve(ctx, ln); err != nil {
 				cancel(fmt.Errorf("api: %w", err))

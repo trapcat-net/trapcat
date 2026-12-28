@@ -40,6 +40,8 @@ type view struct {
 	attemptPage  *tk.TFrameWidget
 	banPage      *tk.TFrameWidget
 	trustedPage  *tk.TFrameWidget
+	terminalPage *tk.TFrameWidget
+	terminal     *terminal
 	backTable    *table
 	attemptTable *table
 	banTable     *table
@@ -87,14 +89,17 @@ func (a *app) showView(c *client.Client) {
 	v.attemptPage = v.tabs.TFrame()
 	v.banPage = v.tabs.TFrame()
 	v.trustedPage = v.tabs.TFrame()
+	v.terminalPage = v.tabs.TFrame()
 	v.backTable = newTable(v.backPage, backColumns, v.selected)
 	v.attemptTable = newTable(v.attemptPage, attemptColumns, v.selected)
 	v.banTable = newTable(v.banPage, banColumns, v.selected)
 	v.trustedTable = newTable(v.trustedPage, trustedColumns, v.selected)
+	v.terminal = newTerminal(v)
 	v.tabs.Add(v.backPage.Window, tk.Txt("Came Back"))
 	v.tabs.Add(v.attemptPage.Window, tk.Txt("Tried to Get In"))
 	v.tabs.Add(v.banPage.Window, tk.Txt("Bans"))
 	v.tabs.Add(v.trustedPage.Window, tk.Txt("Trusted"))
+	v.tabs.Add(v.terminalPage.Window, tk.Txt("Terminal"))
 	tk.Bind(v.tabs, "<<NotebookTabChanged>>", tk.Command(v.selected))
 	tk.Bind(tk.App, "<F5>", tk.Command(v.refresh))
 
@@ -265,6 +270,9 @@ func (v *view) selected() {
 		text = banDetails(b)
 	case isTrusted:
 		text = trustedDetails(t)
+	case v.on(v.terminalPage):
+		text = "Type a command and press Enter, for example: tckick Tom spam\nThe same commands work in the game, with a slash: /tckick Tom spam"
+		tk.Focus(v.terminal.input)
 	case v.on(v.backPage):
 		text = "Banned players who came back and were recognized for sure. Select one to see details."
 	case v.on(v.trustedPage):

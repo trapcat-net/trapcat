@@ -1,7 +1,27 @@
 TRAPCAT COMMANDS
 ================
 
-Type these in a terminal on the computer that runs Trapcat.
+PLAYERS ON YOUR SERVER
+  Type these in the game, or without the slash in the tab Terminal of the admin
+  window. In a terminal on the computer that runs Trapcat: trapcat tcban ...
+
+  /tcban PLAYER [REASON]            ban forever
+  /tctban PLAYER TIME [REASON]      ban for some time: 30m, 12h, 7d; only a number is days
+  /tckick PLAYER [REASON]           kick
+  /tccd PLAYER [TIME] [REASON]      cooldown: kick, and keep out for 5 minutes or TIME;
+                                    only a number is minutes, at most 24h
+  /tcunban NAME or IP               lift a ban or a cooldown
+  /tcinfo PLAYER                    IP, provider, country and VPN
+  tcplayers [NAME]                  who is on the server (not in the game)
+  /tchelp                           show this list
+
+  PLAYER is a name, a part of it, or the player's number. tcban, tctban and tcinfo
+  also take an IP address.
+  In the game only admins can use them: server (RCON) admins, the accounts under
+  commands: admins: in the config, and players your gamemode calls TrapcatAdmin for.
+
+
+Type everything below in a terminal on the computer that runs Trapcat.
 Add  --config FILE  if your config is not at /etc/trapcat/config.yaml.
 
 
@@ -47,6 +67,8 @@ FOR SCRIPTS IN PAWN
   With the ready-made filterscript, in your gamemode:
     CallRemoteFunction("TrapcatLogin", "ii", playerid, accountid);
                                     after a login: tells Trapcat the account
+    CallRemoteFunction("TrapcatAdmin", "ii", playerid, 1);
+                                    lets this player use /tcban and the others
     CallRemoteFunction("TrapcatBan", "isi", playerid, "cheating", 7);
                                     bans for 7 days, 0 is forever, and kicks
 
@@ -55,3 +77,5 @@ FOR SCRIPTS IN PAWN
     Trapcat_Check(playerid)                     when a player joins
     Trapcat_SetAccount(playerid, "77")          after a login
     Trapcat_Ban(playerid, "cheating", 7, "Admin1")   bans and kicks
+    Trapcat_Command(playerid, cmdtext)          in OnPlayerCommandText, for /tcban and the others
+    Trapcat_SetAdmin(playerid, true)            lets this player use them

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -36,9 +37,10 @@ type connectionResponse struct {
 	Action  string           `json:"action"` // allow, flag or block
 	Score   int              `json:"score"`
 	Signals []signalResponse `json:"signals"`
-	Code    string           `json:"code,omitempty"`  // only for block: lets the user appeal
-	Trial   bool             `json:"trial,omitempty"` // the action would be block without trial mode
-	Back    *back.Report     `json:"back,omitempty"`  // set if this is a banned user coming back
+	Code    string           `json:"code,omitempty"`         // only for block: lets the user appeal
+	Trial   bool             `json:"trial,omitempty"`        // the action would be block without trial mode
+	Back    *back.Report     `json:"back,omitempty"`         // set if this is a banned user coming back
+	Wait    int              `json:"wait_seconds,omitempty"` // only for block: the user may come back after this
 }
 
 type signalResponse struct {
@@ -58,12 +60,14 @@ func (s *Server) connection(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, status, err.Error())
 		return
 	}
-	resp := connectionResponse{Action: d.Action.String(), Score: d.Score, Signals: []signalResponse{}, Code: d.Code, Trial: d.Trial, Back: d.Back}
+	resp := connectionResponse{Action: d.Action.String(), Score: d.Score, Signals: []signalResponse{}, Code: d.Code, Trial: d.Trial, Back: d.Back, Wait: waitSeconds(d)}
 	for _, sig := range d.Signals {
 		resp.Signals = append(resp.Signals, signalResponse{Name: sig.Name, Weight: sig.Weight, Reason: sig.Reason})
 	}
 	s.writeJSON(w, http.StatusOK, resp)
 }
+
+func waitSeconds(d score.Decision) int { return int(math.Ceil(d.Wait.Seconds())) }
 
 // judge checks the request and gets the decision. The error is safe to
 // show to the caller, together with the HTTP status.

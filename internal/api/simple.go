@@ -86,13 +86,18 @@ func identifiers(form url.Values) map[string]string {
 }
 
 // simpleConnection answers with the action and the score, and an appeal
-// code if there is one, like "block 85 K7M-4QX".
+// code if there is one, like "block 85 K7M-4QX". For a cooldown it is the
+// time left in seconds, like "block 100 wait 240".
 func (s *Server) simpleConnection(w http.ResponseWriter, r *http.Request, form url.Values) {
 	d, status, err := s.judge(r.Context(), connectionRequest{
 		IP: form.Get("ip"), Service: form.Get("service"), Identifiers: identifiers(form),
 	})
 	if err != nil {
 		s.writeText(w, status, "error: "+err.Error())
+		return
+	}
+	if wait := waitSeconds(d); wait > 0 {
+		s.writeText(w, http.StatusOK, fmt.Sprintf("%s %d wait %d", d.Action, d.Score, wait))
 		return
 	}
 	s.writeText(w, http.StatusOK, strings.TrimSpace(fmt.Sprintf("%s %d %s", d.Action, d.Score, d.Code)))

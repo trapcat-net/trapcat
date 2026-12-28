@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/trapcat-net/trapcat/internal/agent"
@@ -38,6 +39,8 @@ Usage:
                                          show the score and reasons for a user
   trapcat server-bans                    test reading the bans of your game server
   trapcat install-script DIR             put the ready-made script into a game server's folder
+  trapcat tchelp                         list the commands for players on the server, such as
+                                         tcban, tckick and tcinfo; the agent must be running
   trapcat lists                          show the VPN, datacenter and Tor lists
   trapcat lists update                   download the latest lists
   trapcat watch        [--config FILE]   alert on Discord when the agent stops answering
@@ -104,6 +107,10 @@ func cli(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "help", "--help", "-h":
 		fmt.Fprint(stdout, usage)
 	default:
+		if strings.HasPrefix(args[0], "tc") || strings.HasPrefix(args[0], "/tc") {
+			err = cmdConsole(ctx, e, args)
+			break
+		}
 		fmt.Fprintf(stderr, "unknown command %q\n\n%s", args[0], usage)
 		return 2
 	}

@@ -2,6 +2,26 @@
 
 Each release is a numbered build, from Build 1 on. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 15 · Paw
+
+Ban, kick and look up players with a command, in the game and in the admin window.
+
+### Features
+
+- **Commands:** `/tcban` (forever), `/tctban` (for some time), `/tckick`, `/tccd` (cooldown: kicks a player and keeps them out for some minutes), `/tcunban` and `/tcinfo` (IP, provider, country and VPN). They work in the game and in a terminal, and take a name, a part of it, or the player's number
+- **Terminal** in the admin window: a new tab for the same commands without the slash. `tcplayers` lists who is on the server
+- The same on the command line of the server, such as `trapcat tckick Tom spam`
+- **Who may use them in the game:** server (RCON) admins, the accounts you list under `commands: admins:` in the config, and players your gamemode vouches for with `TrapcatAdmin`. Admins cannot ban or kick each other from the game
+- API: `POST /v1/commands`, and `POST /v1/simple/sync` and `/v1/simple/command` for scripts of other game servers
+
+### Notes
+
+- The commands need the new script. Run `trapcat install-script DIR` again and restart the game server. If you use `trapcat.inc` in your own script, copy the new one and call `Trapcat_Command` in `OnPlayerCommandText`
+- For the commands, the script tells Trapcat about once a second who joined or left. Trapcat keeps the list of players only in memory, with hashed accounts
+- A cooldown keeps out the account and the IP, is not a ban, and ends when Trapcat restarts
+- A player on cooldown is told when they can join again. The simple API then answers `block 100 wait 240`, with the seconds left
+- The database does not change, so you can go back to Build 14 at any time. Take `commands` out of the config then, or Build 14 warns about it
+
 ## Build 14 · Paw
 
 Keep your own `/ban` command. Trapcat reads your server's bans and tells you when a banned player is back.

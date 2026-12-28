@@ -65,6 +65,12 @@ storage:
 #       FROM bans b LEFT JOIN players p ON p.name = b.name
 #   every_seconds: 5
 
+# Commands such as /tcban in the game. Server (RCON) admins may always use them.
+# List others by account, the same ID your service sends as client_id. Never by
+# name: anybody can join with the name of an admin. See COMMANDS.txt.
+# commands:
+#   admins: [1, 77]
+
 # Honeypot: a decoy port. Whoever connects is recorded, their connection is
 # held open to waste a scanner's time, and the address counts as suspicious
 # (+20). It never keeps anyone out on its own. See docs/honeypot.md.

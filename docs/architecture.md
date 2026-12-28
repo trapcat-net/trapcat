@@ -243,6 +243,7 @@ internal/agent/     the pipeline
 internal/api/       local HTTP API
 internal/back/      the report about a banned player who came back
 internal/client/    client for the API, used by the admin window
+internal/console/   commands such as /tcban, who is on the game servers, and cooldowns
 internal/config/    configuration loading and validation
 internal/enforce/   enforcers (log-only; nftables planned)
 internal/event/     the Event type

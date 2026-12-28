@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
-	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
 
+	"github.com/trapcat-net/trapcat/internal/console"
 	"github.com/trapcat-net/trapcat/internal/identity"
 	"github.com/trapcat-net/trapcat/internal/store"
 )
@@ -28,38 +28,16 @@ func parseIP(s string) (netip.Addr, error) {
 	return ip.Unmap(), nil
 }
 
-// maxBan is the longest ban with an end, 100 years. The API has the same limit.
-const maxBan = 100 * 365 * 24 * time.Hour
-
-func errTooLong(s string) error {
-	return fmt.Errorf("duration %q is too long; leave out --for to ban forever", s)
-}
-
-// parseDuration is time.ParseDuration plus a "d" suffix for days,
-// so "7d" and "36h" both work. An empty string means forever (0).
-// Longer than maxBan is refused: such an end cannot be stored.
+// parseDuration reads the value of --for. An empty string means forever (0).
 func parseDuration(s string) (time.Duration, error) {
 	if s == "" {
 		return 0, nil
 	}
-	if days, ok := strings.CutSuffix(s, "d"); ok {
-		n, err := strconv.Atoi(days)
-		if err != nil || n <= 0 {
-			return 0, fmt.Errorf("invalid duration %q", s)
-		}
-		if n > int(maxBan/(24*time.Hour)) {
-			return 0, errTooLong(s)
-		}
-		return time.Duration(n) * 24 * time.Hour, nil
+	d, err := console.ParseDuration(s)
+	if errors.Is(err, console.ErrTooLong) {
+		return 0, fmt.Errorf("duration %q is too long; leave out --for to ban forever", s)
 	}
-	d, err := time.ParseDuration(s)
-	if err != nil || d <= 0 {
-		return 0, fmt.Errorf("invalid duration %q (use e.g. 30m, 12h or 7d)", s)
-	}
-	if d > maxBan {
-		return 0, errTooLong(s)
-	}
-	return d, nil
+	return d, err
 }
 
 func formatExpiry(b store.Ban) string {

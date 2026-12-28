@@ -19,6 +19,7 @@ import (
 	"github.com/trapcat-net/trapcat/internal/api"
 	"github.com/trapcat-net/trapcat/internal/back"
 	"github.com/trapcat-net/trapcat/internal/client"
+	"github.com/trapcat-net/trapcat/internal/console"
 	"github.com/trapcat-net/trapcat/internal/identity"
 	"github.com/trapcat-net/trapcat/internal/store"
 	"github.com/trapcat-net/trapcat/internal/wire"
@@ -84,10 +85,24 @@ func demoStore() *store.Memory {
 	return m
 }
 
+// demoConsole has two players online.
+func demoConsole(m *store.Memory) *console.Console {
+	c := console.New(m, slog.New(slog.DiscardHandler), console.Options{Describe: func(netip.Addr) back.Network {
+		return back.Network{Provider: "VPN Company", Country: "Netherlands", Kind: "VPN"}
+	}})
+	id, _ := c.Sync("game-server", "", nil, nil)
+	account, _ := identity.ParseClientID("78")
+	c.Sync("game-server", id, []console.Player{
+		{ID: 0, Serial: 1, Name: "Admin1", IP: netip.MustParseAddr("192.0.2.30"), ClientID: account},
+		{ID: 4, Serial: 1, Name: "Spammer", IP: netip.MustParseAddr("198.51.100.20"), ClientID: account},
+	}, nil)
+	return c
+}
+
 func windowTest() error {
 	const token = "0123456789abcdef0123456789abcdef"
 	m := demoStore()
-	srv := httptest.NewServer((&api.Server{Store: m, Token: token, Log: slog.New(slog.DiscardHandler)}).Handler())
+	srv := httptest.NewServer((&api.Server{Store: m, Token: token, Log: slog.New(slog.DiscardHandler), Console: demoConsole(m)}).Handler())
 	defer srv.Close()
 	c, err := client.New(srv.URL, token)
 	if err != nil {
@@ -262,5 +277,47 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 		return err
 	}
 	snap("trusted")
+
+	// Commands in the terminal, also one that would be code for Tcl.
+	if err := onTk(func() error { a.view.tabs.Select(a.view.tabs.Tabs()[4]); return nil }); err != nil {
+		return err
+	}
+	for _, step := range []struct{ line, want string }{
+		{"tcplayers", "2 players"},
+		{"tcinfo Spam", "Country: Netherlands"},
+		{"tccd Spammer 10 spam", "They can join again in 10 minutes. Reason: spam"},
+		{evil, "Unknown command"},
+	} {
+		if err := onTk(func() error {
+			t := a.view.terminal
+			t.input.Configure(tk.Textvariable(step.line))
+			t.enter()
+			return nil
+		}); err != nil {
+			return err
+		}
+		if err := eventually(func() error {
+			if text := strings.Join(a.view.terminal.output.Get("1.0", "end"), ""); !strings.Contains(text, step.want) || !strings.Contains(text, "> "+step.line) {
+				return fmt.Errorf("the terminal shows %q after %q", text, step.line)
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		if step.line != evil {
+			snap("terminal")
+		}
+	}
+	if err := onTk(func() error {
+		t := a.view.terminal
+		t.recall(-1)
+		t.recall(-1)
+		if got := t.input.Textvariable(); got != "tccd Spammer 10 spam" {
+			return fmt.Errorf("the Up key shows %q", got)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
 	return onTk(func() error { a.showStart(); return nil })
 }

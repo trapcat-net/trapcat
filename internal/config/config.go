@@ -30,6 +30,7 @@ type Config struct {
 	Honeypot  Honeypot  `yaml:"honeypot"`
 
 	ServerBans ServerBans `yaml:"server_bans"`
+	Commands   Commands   `yaml:"commands"`
 
 	// Unknown lists settings in the file that trapcat does not know,
 	// usually typing mistakes. They have no effect.
@@ -331,6 +332,7 @@ func (c Config) Validate() error {
 	errs = append(errs, c.API.validate()...)
 	errs = append(errs, c.Honeypot.validate()...)
 	errs = append(errs, c.ServerBans.validate()...)
+	errs = append(errs, c.Commands.validate()...)
 	return errors.Join(errs...)
 }
 

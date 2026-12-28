@@ -8,6 +8,8 @@
  *   Trapcat_Check(playerid)                 in OnPlayerConnect
  *   Trapcat_SetAccount(playerid, account[]) after a login or registration
  *   Trapcat_Ban(playerid, reason[], days, admin[])  to ban someone, days = 0 is forever
+ *   Trapcat_Command(playerid, cmdtext[])    in OnPlayerCommandText, for /tcban and the others
+ *   Trapcat_SetAdmin(playerid, true)        lets a player use these commands
  *
  * Optional: public OnTrapcatResult(playerid, action, score)
  */
@@ -50,6 +52,10 @@
 	#define TRAPCAT_MAX_BANS	(10000)	// size of the copy; the newest bans are kept
 #endif
 
+#if !defined TRAPCAT_POLL
+	#define TRAPCAT_POLL		(1000)	// ms between questions for new commands
+#endif
+
 // Who is told the result: OnTrapcatResult in the same script, or with
 // CallRemoteFunction in every script.
 #if !defined TRAPCAT_TELL
@@ -68,9 +74,15 @@ forward Trapcat_OnBan(index, status, data[]);
 forward Trapcat_OnList(index, status, data[]);
 forward Trapcat_OnTimeout(index);
 forward Trapcat_Sync();
+forward Trapcat_Poll();
+forward Trapcat_OnPoll(index, status, data[]);
+forward Trapcat_OnCommand(index, status, data[]);
 forward Trapcat_Kick(playerid, start);
 
 static stock const Trapcat_Appeal[] = TRAPCAT_APPEAL;
+static stock const Trapcat_Commands[][] = {
+	"/tcban", "/tctban", "/tckick", "/tccd", "/tcunban", "/tcinfo", "/tchelp"
+};
 
 static stock
 	bool:Trapcat_Ready,
@@ -102,7 +114,17 @@ static stock
 	Trapcat_Version[48],
 	Trapcat_NewVersion[48],
 	Trapcat_ListIndex,
-	Trapcat_ListTime;	// when the running update was started, 0 = none
+	Trapcat_ListTime,	// when the running update was started, 0 = none
+
+	// Trapcat is told who is on the server, so that commands find them.
+	Trapcat_Session[32],
+	Trapcat_News[MAX_PLAYERS],	// 0 = Trapcat knows, 1 = to be sent, 2 = on the way
+	bool:Trapcat_Listed[MAX_PLAYERS],
+	Trapcat_PollIndex,
+	Trapcat_PollTime,		// when the running question was sent, 0 = none
+	Trapcat_PollPause,		// questions to skip after a failure
+	bool:Trapcat_IsAdmin[MAX_PLAYERS],
+	Trapcat_Asked[MAX_PLAYERS];	// when a command was sent, 0 = answered
 
 // ------------------------------------------------------------------- text
 
@@ -179,6 +201,19 @@ static stock Trapcat_Word(const data[], pos, word[], size)
 	word[n] = '\0';
 	while (data[pos] && data[pos] <= ' ') pos++;
 	return pos;
+}
+
+// Copies the rest of the line and returns where the next one starts.
+static stock Trapcat_Line(const data[], pos, line[], size)
+{
+	new n;
+	while (data[pos] && data[pos] != '\n')
+	{
+		if (n < size - 1 && data[pos] != '\r') line[n++] = data[pos];
+		pos++;
+	}
+	line[n] = '\0';
+	return data[pos] ? pos + 1 : pos;
 }
 
 // Turns an IPv4 address into a number. Returns 0 for anything else.
@@ -259,6 +294,7 @@ stock bool:Trapcat_Init()
 	{
 		Trapcat_Ready = true;
 		SetTimer("Trapcat_Sync", TRAPCAT_SYNC, true);
+		SetTimer("Trapcat_Poll", TRAPCAT_POLL, true);
 	}
 	Trapcat_Sync();
 	return true;
@@ -273,6 +309,9 @@ stock Trapcat_Check(playerid)
 	Trapcat_Unchecked[playerid] = false;
 	Trapcat_Kicking[playerid] = false;
 	Trapcat_Account[playerid][0] = '\0';
+	Trapcat_IsAdmin[playerid] = false;
+	Trapcat_Asked[playerid] = 0;
+	Trapcat_News[playerid] = 1;
 	if (!IsPlayerNPC(playerid)) Trapcat_Ask(playerid);
 }
 
@@ -282,7 +321,50 @@ stock Trapcat_SetAccount(playerid, const account[])
 {
 	if (!IsPlayerConnected(playerid) || IsPlayerNPC(playerid)) return;
 	strmid(Trapcat_Account[playerid], account, 0, strlen(account), TRAPCAT_MAX_ACCOUNT);
+	Trapcat_News[playerid] = 1;
 	Trapcat_Ask(playerid);
+}
+
+// Lets a player use /tcban and the other commands until they leave. Server
+// (RCON) admins and the accounts in the Trapcat config can do so anyway.
+stock Trapcat_SetAdmin(playerid, bool:admin)
+{
+	if (IsPlayerConnected(playerid)) Trapcat_IsAdmin[playerid] = admin;
+}
+
+// Carries out a command such as "/tcban Tom cheating". Returns false if it is
+// not one of Trapcat's, or the player cannot be an admin.
+stock bool:Trapcat_Command(playerid, const cmdtext[])
+{
+	new length, found;
+	while (cmdtext[length] > ' ') length++;
+	for (new i = 0; i < sizeof (Trapcat_Commands); i++)
+	{
+		if (length == strlen(Trapcat_Commands[i]) && !strcmp(cmdtext, Trapcat_Commands[i], true, length)) found = 1;
+	}
+	new bool:admin = Trapcat_IsAdmin[playerid] || IsPlayerAdmin(playerid);
+	if (!found || (!admin && !Trapcat_Account[playerid][0])) return false;
+	if (!Trapcat_Ready || !Trapcat_Session[0])
+	{
+		SendClientMessage(playerid, 0xFF6347FF, "Trapcat is not connected. Nothing was done.");
+		return true;
+	}
+	if (Trapcat_Asked[playerid] && gettime() - Trapcat_Asked[playerid] < 10)
+	{
+		SendClientMessage(playerid, 0xFF6347FF, "Wait for the answer to your last command.");
+		return true;
+	}
+	new text[128 * 3 + 1];
+	Trapcat_Encode(text, cmdtext, sizeof (text));
+	format(Trapcat_Request, sizeof (Trapcat_Request), "token=%s&session=%s&player=%d&serial=%d&admin=%d&command=%s", Trapcat_Token, Trapcat_Session, playerid, Trapcat_Start[playerid], admin ? 1 : 0, text);
+	format(Trapcat_URL, sizeof (Trapcat_URL), "%s/v1/simple/command", Trapcat_Address);
+	Trapcat_Asked[playerid] = gettime();
+	if (!HTTP(Trapcat_Start[playerid] * MAX_PLAYERS + playerid, HTTP_POST, Trapcat_URL, Trapcat_Request, "Trapcat_OnCommand"))
+	{
+		Trapcat_Asked[playerid] = 0;
+		SendClientMessage(playerid, 0xFF6347FF, "Trapcat could not be asked. Nothing was done.");
+	}
+	return true;
 }
 
 // Bans a player by IP, name and account, and kicks them. If Trapcat is down,
@@ -343,7 +425,7 @@ public Trapcat_OnAnswer(index, status, data[])
 	new playerid = index % MAX_PLAYERS, number = index / MAX_PLAYERS;
 	if (!IsPlayerConnected(playerid) || number < Trapcat_Start[playerid]) return 1;
 
-	new action, score, code[16];
+	new action, score, code[16], wait;
 	if (status == 200)
 	{
 		if (!strcmp(data, "allow ", false, 6)) action = TRAPCAT_ALLOW, score = strval(data[6]);
@@ -352,7 +434,12 @@ public Trapcat_OnAnswer(index, status, data[])
 		{
 			action = TRAPCAT_BLOCK, score = strval(data[6]);
 			// Behind the score, if Trapcat remembers the attempt.
-			Trapcat_Word(data, Trapcat_Word(data, 6, code, sizeof (code)), code, sizeof (code));
+			new pos = Trapcat_Word(data, Trapcat_Word(data, 6, code, sizeof (code)), code, sizeof (code));
+			if (!strcmp(code, "wait") && code[0]) // a cooldown, with the seconds left
+			{
+				code[0] = '\0';
+				wait = strval(data[pos]);
+			}
 		}
 	}
 	if (!action)
@@ -364,7 +451,7 @@ public Trapcat_OnAnswer(index, status, data[])
 	// An answer that comes after the timeout still counts.
 	if (number == Trapcat_Waiting[playerid]) Trapcat_Waiting[playerid] = 0;
 	if (number == Trapcat_Last[playerid]) Trapcat_Unchecked[playerid] = false;
-	Trapcat_Result(playerid, action, score, code);
+	Trapcat_Result(playerid, action, score, code, wait);
 	return 1;
 }
 
@@ -388,12 +475,18 @@ static stock Trapcat_NoAnswer(playerid)
 	else Trapcat_Result(playerid, TRAPCAT_NO_ANSWER, 0);
 }
 
-static stock Trapcat_Result(playerid, action, score, const code[] = "")
+static stock Trapcat_Result(playerid, action, score, const code[] = "", wait = 0)
 {
 	if (Trapcat_Kicking[playerid]) return;
 	if (TRAPCAT_TELL("OnTrapcatResult", "iii", playerid, action, score) || action != TRAPCAT_BLOCK) return;
 	if (!IsPlayerConnected(playerid) || Trapcat_Kicking[playerid]) return;
-	SendClientMessage(playerid, 0xFF6347FF, TRAPCAT_MESSAGE);
+	if (wait > 0)
+	{
+		new again[64], minutes = (wait + 59) / 60;
+		format(again, sizeof (again), "You can join again in %d minute%s.", minutes, minutes == 1 ? ("") : ("s"));
+		SendClientMessage(playerid, 0xFF6347FF, again);
+	}
+	else SendClientMessage(playerid, 0xFF6347FF, TRAPCAT_MESSAGE);
 	if (code[0] && Trapcat_Appeal[0])
 	{
 		new line[144];
@@ -413,6 +506,121 @@ public Trapcat_Kick(playerid, start)
 {
 	// Somebody else may have the playerid by now.
 	if (IsPlayerConnected(playerid) && start == Trapcat_Start[playerid]) Kick(playerid);
+	return 1;
+}
+
+// ---------------------------------------------------------------- commands
+
+public Trapcat_Poll()
+{
+	// A question can hang. Do not pile up more of them.
+	if (Trapcat_PollTime && gettime() - Trapcat_PollTime < 10) return 1;
+	if (Trapcat_PollTime) Trapcat_PollFailed(); // no answer at all
+	if (Trapcat_PollPause > 0)
+	{
+		Trapcat_PollPause--;
+		return 1;
+	}
+	Trapcat_SendPoll();
+	return 1;
+}
+
+// Tells Trapcat who joined, logged in or left, as far as it fits. The answer
+// says who has to be kicked.
+static stock Trapcat_SendPoll()
+{
+	format(Trapcat_Request, sizeof (Trapcat_Request), "token=%s&service=%s&session=%s&players=", Trapcat_Token, Trapcat_Service, Trapcat_Session);
+	new length = strlen(Trapcat_Request), entry[420], text[TRAPCAT_MAX_ACCOUNT * 3], ip[46], name[MAX_PLAYER_NAME + 1];
+	for (new i = 0; i < MAX_PLAYERS; i++)
+	{
+		new bool:here = Trapcat_Start[i] && IsPlayerConnected(i) && !IsPlayerNPC(i);
+		if (here != Trapcat_Listed[i]) Trapcat_News[i] = 1;
+		if (Trapcat_News[i] != 1) continue;
+		if (here)
+		{
+			// Number, serial, IP, account and name, with tabs in between.
+			GetPlayerIp(i, ip, sizeof (ip));
+			Trapcat_Encode(text, Trapcat_Account[i], sizeof (text));
+			format(entry, sizeof (entry), "%d%%09%d%%09%s%%09%s%%09", i, Trapcat_Start[i], ip, text);
+			GetPlayerName(i, name, sizeof (name));
+			Trapcat_Encode(text, name, sizeof (text));
+			strcat(entry, text, sizeof (entry));
+			strcat(entry, "%0A", sizeof (entry));
+		}
+		else format(entry, sizeof (entry), "%d%%0A", i);
+		if (length + strlen(entry) >= sizeof (Trapcat_Request)) break;
+		strcat(Trapcat_Request, entry, sizeof (Trapcat_Request));
+		length += strlen(entry);
+		Trapcat_News[i] = 2;
+		Trapcat_Listed[i] = here;
+	}
+	format(Trapcat_URL, sizeof (Trapcat_URL), "%s/v1/simple/sync", Trapcat_Address);
+	Trapcat_PollTime = gettime();
+	if (!HTTP(++Trapcat_PollIndex, HTTP_POST, Trapcat_URL, Trapcat_Request, "Trapcat_OnPoll")) Trapcat_PollFailed();
+}
+
+static stock Trapcat_PollFailed()
+{
+	Trapcat_PollTime = 0;
+	Trapcat_PollIndex++; // ignore a late answer
+	Trapcat_PollPause = 5;
+	for (new i = 0; i < MAX_PLAYERS; i++)
+	{
+		if (Trapcat_News[i] == 2) Trapcat_News[i] = 1;
+	}
+}
+
+public Trapcat_OnPoll(index, status, data[])
+{
+	if (index != Trapcat_PollIndex) return 1;
+	Trapcat_PollTime = 0;
+	if (status != 200) // Trapcat_Sync writes to the log if Trapcat is down
+	{
+		Trapcat_PollFailed();
+		return 1;
+	}
+	new word[32], text[145], pos = Trapcat_Word(data, 0, word, sizeof (word));
+	if (!word[0]) return 1;
+	new bool:fresh = !Trapcat_Session[0] || strcmp(word, Trapcat_Session) != 0, bool:more;
+	if (fresh) strmid(Trapcat_Session, word, 0, strlen(word), sizeof (Trapcat_Session));
+	for (new i = 0; i < MAX_PLAYERS; i++)
+	{
+		// Trapcat was restarted and knows nobody.
+		if (fresh) Trapcat_News[i] = Trapcat_Listed[i] ? 1 : 0;
+		else if (Trapcat_News[i] == 2) Trapcat_News[i] = 0;
+		if (Trapcat_News[i] == 1) more = true;
+	}
+	while (data[pos])
+	{
+		pos = Trapcat_Word(data, pos, word, sizeof (word));
+		new playerid = strval(word);
+		pos = Trapcat_Word(data, pos, word, sizeof (word));
+		new serial = strval(word);
+		pos = Trapcat_Line(data, pos, text, sizeof (text));
+		if (playerid < 0 || playerid >= MAX_PLAYERS || serial != Trapcat_Start[playerid]) continue;
+		if (!IsPlayerConnected(playerid) || Trapcat_Kicking[playerid]) continue;
+		SendClientMessage(playerid, 0xFF6347FF, text);
+		Trapcat_KickSoon(playerid);
+	}
+	if (more && !fresh) Trapcat_SendPoll();
+	return 1;
+}
+
+public Trapcat_OnCommand(index, status, data[])
+{
+	new playerid = index % MAX_PLAYERS, text[145], pos;
+	if (!IsPlayerConnected(playerid) || index / MAX_PLAYERS != Trapcat_Start[playerid]) return 1;
+	Trapcat_Asked[playerid] = 0;
+	if (status != 200)
+	{
+		SendClientMessage(playerid, 0xFF6347FF, "Trapcat does not answer. Check whether the command worked.");
+		return 1;
+	}
+	while (data[pos])
+	{
+		pos = Trapcat_Line(data, pos, text, sizeof (text));
+		if (text[0]) SendClientMessage(playerid, 0xFFFFFFFF, text);
+	}
 	return 1;
 }
 

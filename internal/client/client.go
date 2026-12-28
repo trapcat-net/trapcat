@@ -134,6 +134,17 @@ func (c *Client) Unban(ctx context.Context, ip string) error {
 	return c.do(ctx, http.MethodDelete, "/v1/bans/"+url.PathEscape(ip), nil, nil)
 }
 
+// Command carries out a command such as "tcban Tom cheating".
+func (c *Client) Command(ctx context.Context, line string) (wire.CommandResult, error) {
+	var out wire.CommandResult
+	err := c.do(ctx, http.MethodPost, "/v1/commands", wire.CommandRequest{Command: line}, &out)
+	var status *statusError
+	if errors.As(err, &status) && status.code == http.StatusNotFound {
+		return out, errors.New("this trapcat has no commands; update it to Build 15 or newer")
+	}
+	return out, err
+}
+
 // statusError is an answer that is not a success.
 type statusError struct {
 	code int

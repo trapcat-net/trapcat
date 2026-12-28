@@ -2,6 +2,8 @@
 package score
 
 import (
+	"time"
+
 	"github.com/trapcat-net/trapcat/internal/back"
 	"github.com/trapcat-net/trapcat/internal/signals"
 )
@@ -37,6 +39,7 @@ type Decision struct {
 	Code    string           // what a blocked user can give an admin to appeal; may be empty
 	Trial   bool             // the user would be blocked, but trapcat is in trial mode
 	Back    *back.Report     // set if this is a banned user coming back
+	Wait    time.Duration    // set if the user is only kept out for this long, by an admin's cooldown
 }
 
 // Reasons returns the human-readable reason of every signal, in order.

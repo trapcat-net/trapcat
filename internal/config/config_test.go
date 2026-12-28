@@ -214,6 +214,17 @@ func TestServerBans(t *testing.T) {
 	}
 }
 
+func TestCommandAdmins(t *testing.T) {
+	base := "protect: [{name: g, port: 40000, protocol: udp}]\n"
+	cfg, err := Load(writeFile(t, base+"commands: {admins: [77, \"78\"]}\n"))
+	if err != nil || len(cfg.Commands.AdminIDs()) != 2 || cfg.Commands.Admins[0] != "77" {
+		t.Fatalf("got %+v %v", cfg.Commands, err)
+	}
+	if _, err := Load(writeFile(t, base+"commands: {admins: [0]}\n")); err == nil {
+		t.Fatal("0 is what a player without an account has")
+	}
+}
+
 func TestUnknownSettings(t *testing.T) {
 	base := "protect:\n  - {name: a, port: 40000, protocol: udp}\n"
 	cfg, err := Load(writeFile(t, base+"detection:\n  banned_ip_block: true\n  tcp_fingerprint: true\nscorring:\n  flag_above: 1\n"))

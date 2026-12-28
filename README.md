@@ -58,6 +58,7 @@ The example config stores its data in `/var/lib/trapcat/`. For local testing, po
 | `trapcat untrust ID` | Stop trusting a user |
 | `trapcat explain IP [--service NAME] [--name NAME] [--client-id ID]` | Show the risk score and the reason behind it, without blocking |
 | `trapcat back` | List banned players who came back |
+| `trapcat tckick Tom spam` | Kick a player who is on the server; `trapcat tchelp` lists [all of these commands](#commands-in-the-game) |
 | `trapcat server-bans` | Test reading the bans that your game server makes |
 | `trapcat install-script DIR` | Put the ready-made script into a game server's folder |
 | `trapcat lists` | Show the VPN, datacenter and Tor lists and when they were updated |
@@ -104,6 +105,26 @@ Evidence: same account, uses a VPN
 You see it in the admin window, on Discord, with `trapcat back` and in the log. It only appears when the evidence is strong; weaker suspicions stay in the normal list.
 
 **Not sure yet?** Start with `actions.trial: true`. Trapcat then only reports whom it would block, and lets everybody in.
+
+## Commands in the game
+
+With the [script for game servers](plugins/pawn/), admins can act without leaving the game. The same commands work without the slash in the **Terminal** tab of the admin window, and on the server as `trapcat tcban ...`.
+
+| Command | What it does |
+|---|---|
+| `/tcban Tom cheating` | Ban forever, by account, name and IP |
+| `/tctban Tom 7d spam` | Ban for some time |
+| `/tckick Tom spam` | Kick |
+| `/tccd Tom 10 calm down` | Cooldown: kick, and keep out for 10 minutes |
+| `/tcunban Tom` | Lift a ban or a cooldown |
+| `/tcinfo Tom` | IP, internet provider, country and VPN, shown only to you |
+
+Server (RCON) admins can use them right away. Let others use them by their account:
+
+```yaml
+commands:
+  admins: [1, 77]   # account IDs, never names: anybody can take the name of an admin
+```
 
 ## Same person, new IP
 
@@ -165,7 +186,7 @@ To let them in from now on: trapcat trust K7M-4QX
 
 ## Admin window
 
-`trapcat-gui` shows admins who tried to get in and why, and can ban, unban, trust users and look up appeal codes. It is a separate, small program for Windows, Linux and macOS.
+`trapcat-gui` shows admins who tried to get in and why, and can ban, unban, trust users and look up appeal codes. Its terminal takes the [same commands as the game](#commands-in-the-game). It is a separate, small program for Windows, Linux and macOS.
 
 <p align="center"><img src="assets/gui.png" alt="The Trapcat admin window with a banned player who came back" width="720"></p>
 
@@ -255,6 +276,7 @@ cmd/trapcat-gui/    the admin window
 internal/agent/     the detection pipeline
 internal/api/       local HTTP API for your services
 internal/client/    client for the API
+internal/console/   commands such as /tcban, and who is on the servers
 internal/config/    config loading and validation
 internal/event/     a connection attempt
 internal/signals/   evidence collectors (ban list, IP lists)
@@ -292,7 +314,7 @@ assets/             logo and wordmark
 - [x] Include for game servers scripted in Pawn
 - [x] Appeal codes, trusted users, and a backup before each database update
 - [x] Bans made on the game server itself, "banned player is back" with provider and country, trial mode
-- [ ] Trapcat commands in the game and in the admin window
+- [x] Trapcat commands in the game and in the admin window
 - [ ] A Trapcat panel in the game
 - [ ] nftables blocking
 - [ ] TCP/IP fingerprinting

@@ -91,6 +91,17 @@ type TrustRequest struct {
 	Note      string `json:"note,omitempty"`
 }
 
+// CommandRequest is the body of POST /v1/commands.
+type CommandRequest struct {
+	Command string `json:"command"` // such as "tcban Tom cheating"
+}
+
+// CommandResult is the answer to POST /v1/commands.
+type CommandResult struct {
+	OK   bool   `json:"ok"`   // whether the command was carried out
+	Text string `json:"text"` // for the admin; can have several lines
+}
+
 // Error is the answer to a request that failed.
 type Error struct {
 	Error string `json:"error"`

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/trapcat-net/trapcat/internal/config"
+	"github.com/trapcat-net/trapcat/internal/console"
 	"github.com/trapcat-net/trapcat/internal/event"
 	"github.com/trapcat-net/trapcat/internal/score"
 	"github.com/trapcat-net/trapcat/internal/wire"
@@ -37,6 +38,7 @@ type Server struct {
 	Services []config.Service // the protected services callers may name
 	Token    string           // bearer token every caller must send; empty refuses everyone
 	Trial    bool             // trapcat only reports, so no caller should refuse anybody
+	Console  *console.Console // carries out commands; nil turns them off
 	Log      *slog.Logger
 
 	list banList // for the simple API
@@ -57,6 +59,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/simple/connection", s.simple(s.simpleConnection, "ip", "service", "name", "client_id"))
 	mux.HandleFunc("POST /v1/simple/ban", s.simple(s.simpleBan, "ip", "reason", "duration_seconds", "name", "client_id", "banned_by"))
 	mux.HandleFunc("POST /v1/simple/bans", s.simple(s.simpleBans, "version", "offset", "limit"))
+	if s.Console != nil {
+		mux.HandleFunc("POST /v1/commands", s.auth(s.command))
+		mux.HandleFunc("POST /v1/simple/command", s.simple(s.simpleCommand, "session", "player", "serial", "admin", "command"))
+		mux.HandleFunc("POST /v1/simple/sync", s.simple(s.simpleSync, "service", "session", "players"))
+	}
 	return mux
 }
 

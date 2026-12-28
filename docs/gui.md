@@ -1,7 +1,7 @@
 # Trapcat admin window
 
 `trapcat-gui` is a small desktop program for admins. It shows who tried to get
-in, why Trapcat noticed them, and who is banned. It can ban, unban, trust users and look up appeal codes.
+in, why Trapcat noticed them, and who is banned. It can ban, unban, trust users and look up appeal codes, and has a terminal for commands.
 
 It is a separate download, because servers do not need it. It runs on Windows,
 Linux and macOS, and talks to the running agent through the
@@ -69,6 +69,22 @@ everybody else. Banning a user also ends their trust.
 This tab stays empty with a Trapcat older than Build 13.
 
 The lists refresh every 10 seconds, or press F5.
+
+## Terminal
+
+![The terminal in the admin window](https://github.com/trapcat-net/trapcat/raw/main/assets/terminal.png)
+
+Type a command and press Enter. The Up key brings back earlier ones.
+
+```
+> tcplayers
+> tcinfo Tom
+> tctban Tom 7d cheating
+```
+
+`tchelp` lists all commands. They need the script of Build 15 or newer on your game server, because
+it tells Trapcat who is online and kicks. [COMMANDS.txt](https://github.com/trapcat-net/trapcat/blob/main/COMMANDS.txt)
+explains each one.
 
 ## Unsigned program
 

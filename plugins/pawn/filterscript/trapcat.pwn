@@ -9,6 +9,10 @@
  * add this line to your gamemode where a login or registration succeeded:
  *
  *   CallRemoteFunction("TrapcatLogin", "ii", playerid, accountid);
+ *
+ * To let your own admins use /tcban and the other commands, add this too:
+ *
+ *   CallRemoteFunction("TrapcatAdmin", "ii", playerid, 1);
  */
 
 #include <server>
@@ -17,6 +21,7 @@
 #include <trapcat>
 
 forward TrapcatLogin(playerid, accountid);
+forward TrapcatAdmin(playerid, admin);
 forward TrapcatBan(playerid, reason[], days);
 
 public OnFilterScriptInit()
@@ -33,6 +38,18 @@ public OnFilterScriptInit()
 public OnPlayerConnect(playerid)
 {
 	Trapcat_Check(playerid);
+	return 1;
+}
+
+public OnPlayerCommandText(playerid, cmdtext[])
+{
+	return Trapcat_Command(playerid, cmdtext) ? 1 : 0;
+}
+
+// 1 lets a player use the commands until they leave, 0 takes it back.
+public TrapcatAdmin(playerid, admin)
+{
+	Trapcat_SetAdmin(playerid, admin != 0);
 	return 1;
 }
 

@@ -39,6 +39,17 @@ empty, 0 days is forever, and it also kicks:
 CallRemoteFunction("TrapcatBan", "isi", playerid, "cheating", 7);
 ```
 
+**Commands.** Server (RCON) admins, and the accounts under `commands: admins:` in the Trapcat
+config, can use `/tcban`, `/tctban`, `/tckick`, `/tccd`, `/tcunban`, `/tcinfo` and `/tchelp` in the
+game. If your gamemode has admin levels of its own, let it decide instead, after the login:
+
+```pawn
+if (IsMyAdmin(playerid)) CallRemoteFunction("TrapcatAdmin", "ii", playerid, 1);
+```
+
+Accounts in the config need `TrapcatLogin`. If a command does nothing, check that your gamemode
+does not answer `/tc...` itself.
+
 `filterscript/trapcat.pwn` is the source. To send players who appeal somewhere else, or to
 change another setting, compile it yourself with your server's library.
 
@@ -65,6 +76,9 @@ change another setting, compile it yourself with your server's library.
 | `Trapcat_Check(playerid)` | `OnPlayerConnect` |
 | `Trapcat_SetAccount(playerid, account)` | After a correct password or a new registration |
 | `Trapcat_Ban(playerid, reason, days, admin)` | In your ban command. Also kicks; without `days` the ban is forever. `admin` is optional: the name of who bans |
+
+For the commands, add `if (Trapcat_Command(playerid, cmdtext)) return 1;` to
+`OnPlayerCommandText`. `Trapcat_SetAdmin(playerid, true)` lets a player use them until they leave.
 
 The server log then says `[trapcat] Connected`. If it says `NOT RUNNING` or
 `NOT WORKING`, the same line tells you why.
@@ -124,6 +138,8 @@ Set it to `""` to show no code.
   a few milliseconds and at most 2 seconds.
 - `HTTP()` sends the token without encryption. Keep Trapcat on the same machine,
   or in a private network.
+- About once a second the script tells Trapcat who joined, logged in or left, so that commands
+  find them. Trapcat keeps this only in memory.
 - To change a setting, define it before the include, such as
   `#define TRAPCAT_MESSAGE "You are banned from this server."` The settings are at the
   top of `trapcat.inc`.

@@ -264,6 +264,9 @@ The fields mean the same as above. Errors have the same status codes and look li
 `error: what went wrong`. The token is only accepted in the body, because URLs end
 up in logs.
 
+While an admin's cooldown keeps a user out, `/v1/simple/connection` answers `block 100 wait 240`: the
+last number is how many seconds are left. The JSON API has it as `wait_seconds`.
+
 The ban list starts with its version and the `offset` of the next page, or 0 on the
 last page. Then comes one ban per line, newest first: what it covers, and when it
 ends as Unix time, or 0 for never.
@@ -277,6 +280,44 @@ ends as Unix time, or 0 for never.
 Send the version along for the next pages. Status 409 means that the list changed
 in between, so start again from `offset` 0. When you ask for the first page with the version
 you already have, the answer is `same`.
+
+### Commands for your own game script
+
+`/tcban` and the [other commands](https://github.com/trapcat-net/trapcat/blob/main/COMMANDS.txt) need to
+know who is on the server. The script for servers scripted in Pawn does this already. For another
+game, send `POST /v1/simple/sync` about once a second:
+
+| Field | Meaning |
+|---|---|
+| `service` | As above |
+| `session` | What the last answer started with; empty the first time |
+| `players` | News since the last answer. One line per player who joined or changed: number, serial, IP, client ID and name, separated by tabs. Only the number for a player who left |
+
+The serial is any number from 1 that differs between players who get the same number one after another.
+
+The first line of the answer is the session. If it is not the one you sent, Trapcat ignored the news, so
+send all players again. Each further line is a player to kick: number, serial and a message for them.
+It is repeated until you report that they left. Without news for 15 seconds, the server counts as gone.
+
+When a player types a command, send `POST /v1/simple/command` with `session`, `player` (the number),
+`serial` and `command`. Add `admin=1` only if your server knows that this player is an admin; without it,
+their client ID must be under `commands: admins:` in the config. Show the answer only to that player: it can
+hold an IP address. Both answers use the Windows-1252 code page.
+
+## POST /v1/commands
+
+Carries out a command as the terminal in the admin window does.
+
+```bash
+curl -s http://127.0.0.1:8787/v1/commands \
+  -H "Authorization: Bearer $TRAPCAT_TOKEN" -d '{"command": "tckick Tom spam"}'
+```
+
+```json
+{"ok": true, "text": "Kicked Tom (player 5). Reason: spam"}
+```
+
+`ok` is false if nothing was done, and `text` says why.
 
 ## GET /v1/health
 
