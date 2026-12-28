@@ -1,0 +1,101 @@
+package main
+
+import (
+	"time"
+
+	tk "modernc.org/tk9.0"
+
+	"github.com/trapcat-net/trapcat/internal/version"
+)
+
+const (
+	creditsWidth  = 380
+	creditsHeight = 270
+	creditsLine   = 25
+	creditsSpeed  = 40 * time.Millisecond // per pixel
+)
+
+type creditLine struct {
+	text    string
+	heading bool
+}
+
+func creditLines() []creditLine {
+	return []creditLine{
+		{"TRAPCAT", true}, {"Build " + version.Build + " · " + version.Codename, false}, {},
+		{"Created by:", true}, {"Andi", false}, {},
+		{"VPN lists:", true}, {"X4BNet", false}, {"IPLocate.io", false}, {},
+		{"Tor list:", true}, {"The Tor Project", false}, {},
+		{"Providers and countries:", true}, {"iptoasn.com", false}, {},
+		{"Thank you", true}, {"for using Trapcat", false},
+	}
+}
+
+// credits is the black box behind the logo, where the names move down.
+type credits struct {
+	box  *tk.CanvasWidget
+	done chan struct{}
+	at   int // where the first line is
+}
+
+// toggleCredits opens the box, or closes it if it is open.
+func (v *view) toggleCredits() {
+	if v.credits != nil {
+		v.credits.close()
+		v.credits = nil
+		return
+	}
+	c := &credits{
+		box:  v.app.page.Canvas(tk.Width(creditsWidth), tk.Height(creditsHeight), tk.Background("black"), tk.Relief("raised"), tk.Borderwidth(3), tk.Highlightthickness(0)),
+		done: make(chan struct{}),
+		at:   20,
+	}
+	v.credits = c
+	tk.Place(c.box, tk.Relx(0.5), tk.Rely(0.5), tk.Anchor("center"))
+	tk.Bind(c.box, "<Button-1>", tk.Command(v.toggleCredits))
+	c.draw()
+	go func() {
+		t := time.NewTicker(creditsSpeed)
+		defer t.Stop()
+		for {
+			select {
+			case <-c.done:
+				return
+			case <-t.C:
+				tk.PostEvent(func() {
+					if v.credits == c {
+						c.step()
+					}
+				}, true)
+			}
+		}
+	}()
+}
+
+func (c *credits) close() {
+	close(c.done)
+	tk.Destroy(c.box)
+}
+
+// step moves the names down. Below the box they start again from the top.
+func (c *credits) step() {
+	if c.at++; c.at > creditsHeight {
+		c.at = -len(creditLines()) * creditsLine
+	}
+	c.draw()
+}
+
+func (c *credits) draw() {
+	c.box.Delete("all")
+	for i, l := range creditLines() {
+		y := c.at + i*creditsLine
+		if l.text == "" || y < -creditsLine || y > creditsHeight+creditsLine {
+			continue
+		}
+		color, weight := "white", "normal"
+		if l.heading {
+			color, weight = "#46d26e", "bold"
+		}
+		c.box.CreateText(creditsWidth/2, y, tk.Txt(l.text), tk.Fill(color), tk.Font("Arial", 13, weight))
+	}
+}

@@ -134,6 +134,17 @@ func (c *Client) Unban(ctx context.Context, ip string) error {
 	return c.do(ctx, http.MethodDelete, "/v1/bans/"+url.PathEscape(ip), nil, nil)
 }
 
+// Players returns who is on the game servers.
+func (c *Client) Players(ctx context.Context) (wire.Players, error) {
+	var out wire.Players
+	err := c.do(ctx, http.MethodGet, "/v1/players", nil, &out)
+	var status *statusError
+	if errors.As(err, &status) && status.code == http.StatusNotFound {
+		return out, nil // an agent before Build 16
+	}
+	return out, err
+}
+
 // Command carries out a command such as "tcban Tom cheating".
 func (c *Client) Command(ctx context.Context, line string) (wire.CommandResult, error) {
 	var out wire.CommandResult

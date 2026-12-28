@@ -195,7 +195,7 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 		}
 		v.attemptTable.tree.Selection("set", blocked)
 		v.selected()
-		if text := strings.Join(v.details.Get("1.0", "end"), ""); !strings.HasPrefix(text, "BANNED PLAYER IS BACK: T0m_99 is Tom\nOld IP: 192.0.2.7  Home Net, Kosovo") {
+		if text := strings.Join(v.details.Get("1.0", "end"), ""); !strings.HasPrefix(text, "BANNED PLAYER IS BACK\nT0m_99 is Tom\nOld IP\t192.0.2.7\n\tHome Net, Kosovo") || !strings.Contains(text, "yesterday by  Admin1 ") {
 			return fmt.Errorf("details show %q", text)
 		}
 		return nil
@@ -212,7 +212,7 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 	if err := m.RemoveBan(context.Background(), netip.MustParseAddr("192.0.2.80")); err != nil {
 		return err
 	}
-	if err := onTk(func() error { a.view.tabs.Select(a.view.tabs.Tabs()[2]); a.view.refresh(); return nil }); err != nil {
+	if err := onTk(func() error { a.view.tabs.Select(a.view.tabs.Tabs()[3]); a.view.refresh(); return nil }); err != nil {
 		return err
 	}
 	if err := eventually(func() error {
@@ -225,8 +225,8 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 			if b, ok := a.view.selectedBan(); !ok || banID(b) != id {
 				return errors.New("the ban is not selected: " + id)
 			}
-			if state := a.view.unban.WidgetState(""); (id[0] == 'S') != strings.Contains(state, "disabled") {
-				return fmt.Errorf("%s: the unban button is %q", id, state)
+			if on := a.view.unban.enabled; (id[0] == 'S') == on {
+				return fmt.Errorf("%s: the unban button is usable: %v", id, on)
 			}
 		}
 		return nil
@@ -252,14 +252,14 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 	if err != nil {
 		return err
 	}
-	if err := onTk(func() error { a.view.askTrust(found, attemptDetails(found)); return nil }); err != nil {
+	if err := onTk(func() error { a.view.askTrust(found, attemptDetails(found).String()); return nil }); err != nil {
 		return err
 	}
 	snap("trust")
 	if err := c.Trust(context.Background(), wire.TrustRequest{AttemptID: found.ID, Note: "Tom's brother"}); err != nil {
 		return err
 	}
-	if err := onTk(func() error { a.view.tabs.Select(a.view.tabs.Tabs()[3]); a.view.refresh(); return nil }); err != nil {
+	if err := onTk(func() error { a.view.tabs.Select(a.view.tabs.Tabs()[4]); a.view.refresh(); return nil }); err != nil {
 		return err
 	}
 	if err := eventually(func() error {
@@ -269,7 +269,7 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 		}
 		v.trustedTable.tree.Selection("set", v.trustedTable.rows[0].id)
 		v.selected()
-		if text := strings.Join(v.details.Get("1.0", "end"), ""); !strings.Contains(text, "Brother has been trusted") {
+		if text := strings.Join(v.details.Get("1.0", "end"), ""); !strings.Contains(text, "Brother\nTrusted\tsince") {
 			return fmt.Errorf("details show %q", text)
 		}
 		return nil
@@ -278,8 +278,69 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 	}
 	snap("trusted")
 
+	// Somebody who is online: select, then kick with a command by reference.
+	if err := onTk(func() error {
+		v := a.view
+		v.tabs.Select(v.onlinePage.Window)
+		if n := len(v.onlineTable.rows); n != 2 || v.kick.enabled {
+			return fmt.Errorf("%d players, kick usable without a selection: %v", n, v.kick.enabled)
+		}
+		v.onlineTable.tree.Selection("set", v.onlineTable.rows[1].id)
+		v.selected()
+		if p, ok := v.selectedPlayer(); !ok || p.Name != "Spammer" || !v.kick.enabled || !v.cooldown.enabled {
+			return fmt.Errorf("selected %+v, kick usable: %v", p, v.kick.enabled)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	snap("online")
+	if err := onTk(func() error { a.view.showCooldown(); return nil }); err != nil {
+		return err
+	}
+	snap("cooldown")
+	if err := onTk(func() error {
+		p, _ := a.view.selectedPlayer()
+		a.view.command("tckick "+p.Ref+" spam", "failed", a.view.acted)
+		return nil
+	}); err != nil {
+		return err
+	}
+	if err := eventually(func() error {
+		if text := strings.Join(a.view.terminal.output.Get("1.0", "end"), ""); !strings.Contains(text, "Kicked Spammer (player 4). Reason: spam") {
+			return fmt.Errorf("the terminal shows %q", text)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if err := onTk(func() error { a.view.toggleCredits(); return nil }); err != nil {
+		return err
+	}
+	if err := eventually(func() error {
+		if c := a.view.credits; c == nil || c.at < 25 {
+			return errors.New("the credits do not move")
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	snap("credits")
+	if err := onTk(func() error {
+		for range 2 * creditsHeight {
+			a.view.credits.step()
+		}
+		a.view.toggleCredits()
+		if a.view.credits != nil {
+			return errors.New("the credits stay open")
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+
 	// Commands in the terminal, also one that would be code for Tcl.
-	if err := onTk(func() error { a.view.tabs.Select(a.view.tabs.Tabs()[4]); return nil }); err != nil {
+	if err := onTk(func() error { a.view.tabs.Select(a.view.tabs.Tabs()[5]); return nil }); err != nil {
 		return err
 	}
 	for _, step := range []struct{ line, want string }{

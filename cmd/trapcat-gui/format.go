@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -20,7 +19,7 @@ var (
 func durationSeconds(name string) int64 { return durationDays[name] * 24 * 60 * 60 }
 
 var attemptColumns = []column{
-	{"Last Try", 125}, {"Name", 150}, {"IP Address", 150}, {"Result", 80}, {"Score", 55}, {"Tries", 50}, {"Service", 110},
+	{"Last Try", 115}, {"Name", 130}, {"IP Address", 130}, {"Result", 90}, {"Score", 50}, {"Tries", 45}, {"Service", 100},
 }
 
 func attemptRow(a wire.Attempt) []string {
@@ -31,23 +30,29 @@ func attemptRow(a wire.Attempt) []string {
 }
 
 var backColumns = []column{
-	{"Last Try", 125}, {"Name", 120}, {"Banned Player", 120}, {"New IP", 120}, {"Provider", 160}, {"Country", 100}, {"Result", 90},
+	{"Last Try", 110}, {"Name", 85}, {"Banned Player", 90}, {"New IP", 100}, {"Provider", 115}, {"Country", 80}, {"VPN", 45}, {"Result", 85},
 }
 
 func backRow(a wire.Attempt) []string {
 	return []string{
 		a.Last.Local().Format(timeFormat), orDash(a.Name), orDash(a.Back.BannedName()), a.IP,
-		orDash(a.Back.New.Provider), orDash(a.Back.New.Country), result(a.Action),
+		orDash(a.Back.New.Provider), orDash(a.Back.New.Country), orDash(a.Back.New.Kind), result(a.Action),
 	}
 }
 
-func statusText(back, attempts int, bans wire.Bans, now time.Time) string {
-	s := count(back, "banned player") + " came back, " + count(attempts, "user") + " tried to get in, " +
-		count(len(bans.Bans), "active ban") + ".  Updated " + now.Format("15:04:05")
-	if bans.Trial {
-		s = "TRIAL MODE, nobody is blocked.  " + s
+// statusText is the first cell at the bottom of the window.
+func statusText(trial bool) string {
+	if trial {
+		return "TRIAL MODE, nobody is blocked"
 	}
-	return s
+	return "Connected"
+}
+
+func serverText(p wire.Players) string {
+	if !p.Connected {
+		return "No game server connected"
+	}
+	return "Game server: " + count(len(p.Players), "player") + " online"
 }
 
 func result(action string) string {
@@ -63,23 +68,8 @@ func result(action string) string {
 	}
 }
 
-func attemptDetails(a wire.Attempt) string {
-	if a.Back != nil {
-		return a.Back.Title() + "\n" + strings.Join(a.Back.Lines(time.Now()), "\n") + "\n" + summary(a)
-	}
-	return summary(a) + "\n• " + strings.Join(a.Reasons, "\n• ")
-}
-
-func summary(a wire.Attempt) string {
-	first := fmt.Sprintf("%s: %d of 100 points. First seen %s.", result(a.Action), a.Score, a.First.Local().Format(timeFormat))
-	if a.Code != "" {
-		first += " Appeal code: " + a.Code + "."
-	}
-	return first
-}
-
 var banColumns = []column{
-	{"IP Address", 140}, {"Names", 150}, {"Banned", 125}, {"Banned By", 100}, {"Expires", 125}, {"From", 70}, {"Reason", 150},
+	{"IP Address", 115}, {"Names", 110}, {"Banned", 110}, {"Banned By", 85}, {"Expires", 110}, {"From", 60}, {"Reason", 115},
 }
 
 func banRow(b wire.Ban) []string {
@@ -115,32 +105,8 @@ func banRange(b wire.Ban) string {
 	return b.Range
 }
 
-func banDetails(b wire.Ban) string {
-	s := "Banned " + banned(b)
-	if b.BannedBy != "" {
-		s += " by " + b.BannedBy
-	}
-	s += ". Expires: " + expiry(b.Expires) + "."
-	if b.Server {
-		s += "\n• Made on your server, so unban it there."
-	}
-	if len(b.Names) > 0 {
-		s += "\n• Names: " + strings.Join(b.Names, ", ")
-	}
-	if b.ClientIDs == 0 {
-		s += "\n• No client ID is known, so on a new IP only the name can be recognized."
-	}
-	if len(b.SameUser) > 0 {
-		s += "\n• The same user is also banned on: " + strings.Join(b.SameUser, ", ")
-	}
-	if b.Reason != "" {
-		s += "\n• Reason: " + b.Reason
-	}
-	return s
-}
-
 var trustedColumns = []column{
-	{"Name", 180}, {"IP Address", 180}, {"Recognized By", 150}, {"Trusted Since", 125}, {"Note", 170},
+	{"Name", 150}, {"IP Address", 135}, {"Recognized By", 110}, {"Trusted Since", 115}, {"Note", 170},
 }
 
 func trustedRow(t wire.Trusted) []string {
@@ -163,19 +129,6 @@ func trustedName(t wire.Trusted) string {
 	default:
 		return "this user"
 	}
-}
-
-func trustedDetails(t wire.Trusted) string {
-	s := trustedName(t) + " has been trusted since " + t.Created.Local().Format(timeFormat) + "."
-	if t.ClientID {
-		s += "\n• Recognized by their client ID, on any IP."
-	} else {
-		s += "\n• Recognized by name and IP until Trapcat sees their client ID."
-	}
-	if t.Note != "" {
-		s += "\n• Note: " + t.Note
-	}
-	return s
 }
 
 // unbanWarning is what an admin should know before unbanning.

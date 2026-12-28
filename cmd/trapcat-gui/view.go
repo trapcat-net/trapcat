@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	tk "modernc.org/tk9.0"
@@ -13,7 +14,7 @@ import (
 )
 
 const (
-	refreshInterval = 10 * time.Second
+	refreshInterval = 5 * time.Second
 	attemptLimit    = 1000
 )
 
@@ -22,7 +23,8 @@ type column struct {
 	width int
 }
 
-// view is the main screen: a toolbar, the two lists and a status bar.
+// view is the main screen: a toolbar, tabs with lists, details on the right
+// and a status bar.
 type view struct {
 	app      *app
 	c        *client.Client
@@ -33,24 +35,37 @@ type view struct {
 	attempts []wire.Attempt
 	bans     []wire.Ban
 	trusted  []wire.Trusted
+	players  wire.Players
 	noted    bool // whether the tab was chosen for the admin
 
 	tabs         *tk.TNotebookWidget
 	backPage     *tk.TFrameWidget
 	attemptPage  *tk.TFrameWidget
+	onlinePage   *tk.TFrameWidget
 	banPage      *tk.TFrameWidget
 	trustedPage  *tk.TFrameWidget
 	terminalPage *tk.TFrameWidget
 	terminal     *terminal
 	backTable    *table
 	attemptTable *table
+	onlineTable  *table
 	banTable     *table
 	trustedTable *table
 	details      *tk.TextWidget
-	status       *tk.TLabelWidget
-	unban        *tk.TButtonWidget
-	trust        *tk.TButtonWidget
-	untrust      *tk.TButtonWidget
+	shown        string           // the text in details, so that it does not flicker
+	status       *tk.TLabelWidget // the other cells are to the right
+	server       *tk.TLabelWidget
+	back         *tk.TLabelWidget
+	active       *tk.TLabelWidget
+	updated      *tk.TLabelWidget
+	message      string // what a button did, shown in status for a while
+	messageUntil time.Time
+	unban        *tool
+	kick         *tool
+	cooldown     *tool
+	trust        *tool
+	untrust      *tool
+	credits      *credits // nil unless open
 }
 
 func (a *app) showView(c *client.Client) {
@@ -60,52 +75,97 @@ func (a *app) showView(c *client.Client) {
 	a.view = v
 
 	tk.App.SetResizable(true, true)
-	tk.WmMinSize(tk.App, 560, 320)
-	tk.WmGeometry(tk.App, "900x540")
+	tk.WmMinSize(tk.App, 780, 380)
+	tk.WmGeometry(tk.App, "1060x600")
 	v.menu()
 
-	toolbar := p.TFrame(tk.Padding("4 4 4 4"))
+	toolbar := p.Frame(tk.Relief("raised"), tk.Borderwidth(1))
 	tk.Pack(toolbar, tk.Fill("x"))
-	button := func(text string, do func()) *tk.TButtonWidget {
-		b := toolbar.TButton(tk.Txt(text), tk.Command(do))
-		tk.Pack(b, tk.Side("left"), tk.Padx(2))
-		return b
-	}
-	button("Refresh", v.refresh)
-	button("Ban...", v.showBan)
-	v.unban = button("Unban", v.doUnban)
-	v.trust = button("Trust...", v.showTrust)
-	v.untrust = button("Untrust", v.doUntrust)
-	button("Appeal Code...", v.showAppeal)
+	a.newTool(toolbar, "refresh", "Refresh", v.refresh)
+	separator(toolbar)
+	a.newTool(toolbar, "ban", "Ban", v.showBan)
+	v.unban = a.newSwitchedTool(toolbar, "unban", "Unban", v.doUnban)
+	v.kick = a.newSwitchedTool(toolbar, "kick", "Kick", v.showKick)
+	v.cooldown = a.newSwitchedTool(toolbar, "cool", "Cooldown", v.showCooldown)
+	separator(toolbar)
+	a.newTool(toolbar, "info", "Info", v.showInfo)
+	v.trust = a.newSwitchedTool(toolbar, "trust", "Trust", v.showTrust)
+	v.untrust = a.newSwitchedTool(toolbar, "untrust", "Untrust", v.doUntrust)
+	a.newTool(toolbar, "code", "Appeal", v.showAppeal)
+	badge := toolbar.Label(tk.Image(a.icons.get("badge")), tk.Cursor("hand2"), tk.Borderwidth(0))
+	tk.Pack(badge, tk.Side("right"), tk.Anchor("n"))
+	tk.Bind(badge, "<Button-1>", tk.Command(v.toggleCredits))
 
-	v.status = p.TLabel(tk.Txt("Connecting..."), tk.Relief("sunken"), tk.Padding("4 2 4 2"))
-	tk.Pack(v.status, tk.Side("bottom"), tk.Fill("x"))
-	v.details = p.Text(tk.Height(7), tk.Wrap("word"), tk.State("disabled"), tk.Font("TkDefaultFont"), tk.Padx(6), tk.Pady(4))
-	tk.Pack(v.details, tk.Side("bottom"), tk.Fill("x"), tk.Padx(4), tk.Pady(4))
+	bottom := p.TFrame()
+	tk.Pack(bottom, tk.Side("bottom"), tk.Fill("x"), tk.Pady("4 0"))
+	cell := func(side string, grow bool) *tk.TLabelWidget {
+		l := bottom.TLabel(tk.Relief("sunken"), tk.Borderwidth(1), tk.Padding("8 2 8 2"))
+		tk.Pack(l, tk.Side(side), tk.Fill("x"), tk.Expand(grow), tk.Padx(1))
+		return l
+	}
+	v.updated = cell("right", false)
+	v.active = cell("right", false)
+	v.back = cell("right", false)
+	v.server = cell("right", false)
+	v.status = cell("left", true)
+	v.status.Configure(tk.Txt("Connecting..."))
+
+	v.details = newDetailsPanel(p)
+	tk.Pack(v.details, tk.Side("right"), tk.Fill("y"), tk.Padx("0 4"), tk.Pady("6 0"))
 
 	v.tabs = p.TNotebook()
-	tk.Pack(v.tabs, tk.Fill("both"), tk.Expand(true), tk.Padx(4))
+	tk.Pack(v.tabs, tk.Fill("both"), tk.Expand(true), tk.Padx(4), tk.Pady("6 0"))
 	v.backPage = v.tabs.TFrame()
 	v.attemptPage = v.tabs.TFrame()
+	v.onlinePage = v.tabs.TFrame()
 	v.banPage = v.tabs.TFrame()
 	v.trustedPage = v.tabs.TFrame()
 	v.terminalPage = v.tabs.TFrame()
 	v.backTable = newTable(v.backPage, backColumns, v.selected)
 	v.attemptTable = newTable(v.attemptPage, attemptColumns, v.selected)
+	v.onlineTable = newTable(v.onlinePage, onlineColumns, v.selected)
 	v.banTable = newTable(v.banPage, banColumns, v.selected)
 	v.trustedTable = newTable(v.trustedPage, trustedColumns, v.selected)
 	v.terminal = newTerminal(v)
-	v.tabs.Add(v.backPage.Window, tk.Txt("Came Back"))
-	v.tabs.Add(v.attemptPage.Window, tk.Txt("Tried to Get In"))
-	v.tabs.Add(v.banPage.Window, tk.Txt("Bans"))
-	v.tabs.Add(v.trustedPage.Window, tk.Txt("Trusted"))
-	v.tabs.Add(v.terminalPage.Window, tk.Txt("Terminal"))
+	v.nameTabs()
 	tk.Bind(v.tabs, "<<NotebookTabChanged>>", tk.Command(v.selected))
 	tk.Bind(tk.App, "<F5>", tk.Command(v.refresh))
 
 	v.selected()
 	v.refresh()
 	go v.keepFresh()
+}
+
+func separator(toolbar *tk.FrameWidget) {
+	tk.Pack(toolbar.Frame(tk.Width(2), tk.Relief("sunken"), tk.Borderwidth(1)), tk.Side("left"), tk.Fill("y"), tk.Padx(5), tk.Pady(6))
+}
+
+// nameTabs shows how many rows each tab has. Adding a tab again only
+// changes its name.
+func (v *view) nameTabs() {
+	back := 0
+	for _, a := range v.attempts {
+		if a.Back != nil {
+			back++
+		}
+	}
+	for _, t := range []struct {
+		page       *tk.TFrameWidget
+		icon, text string
+		rows       int
+	}{
+		{v.backPage, "back-16", "Came Back", back},
+		{v.attemptPage, "door-16", "Tried to Get In", len(v.attempts)},
+		{v.onlinePage, "online-16", "Online", len(v.players.Players)},
+		{v.banPage, "ban-16", "Bans", len(v.bans)},
+		{v.trustedPage, "trust-16", "Trusted", len(v.trusted)},
+		{v.terminalPage, "term-16", "Terminal", 0},
+	} {
+		if t.rows > 0 {
+			t.text += " (" + strconv.Itoa(t.rows) + ")"
+		}
+		v.tabs.Add(t.page.Window, tk.Txt(t.text), tk.Image(v.app.icons.get(t.icon)), tk.Compound("left"))
+	}
 }
 
 func (v *view) menu() {
@@ -119,6 +179,9 @@ func (v *view) menu() {
 	user := menubar.Menu(tk.Tearoff(false))
 	user.AddCommand(tk.Lbl("Ban..."), tk.Command(v.showBan))
 	user.AddCommand(tk.Lbl("Unban"), tk.Command(v.doUnban))
+	user.AddCommand(tk.Lbl("Kick..."), tk.Command(v.showKick))
+	user.AddCommand(tk.Lbl("Cooldown..."), tk.Command(v.showCooldown))
+	user.AddCommand(tk.Lbl("Info"), tk.Command(v.showInfo))
 	user.AddCommand(tk.Lbl("Trust..."), tk.Command(v.showTrust))
 	user.AddCommand(tk.Lbl("Untrust"), tk.Command(v.doUntrust))
 	user.AddCommand(tk.Lbl("Appeal Code..."), tk.Command(v.showAppeal))
@@ -132,6 +195,9 @@ func (v *view) menu() {
 // close stops background work. Answers that still arrive are ignored.
 func (v *view) close() {
 	v.cancel()
+	if v.credits != nil {
+		v.toggleCredits()
+	}
 	tk.Bind(tk.App, "<F5>", "")
 }
 
@@ -171,6 +237,7 @@ func (v *view) refresh() {
 		attempts []wire.Attempt
 		bans     wire.Bans
 		trusted  []wire.Trusted
+		players  wire.Players
 	)
 	v.background(func() (err error) {
 		if attempts, err = v.c.Attempts(v.ctx, attemptLimit); err != nil {
@@ -179,7 +246,10 @@ func (v *view) refresh() {
 		if bans, err = v.c.Bans(v.ctx); err != nil {
 			return err
 		}
-		trusted, err = v.c.Trusted(v.ctx)
+		if trusted, err = v.c.Trusted(v.ctx); err != nil {
+			return err
+		}
+		players, err = v.c.Players(v.ctx)
 		return err
 	}, func(err error) {
 		v.updating = false
@@ -187,19 +257,19 @@ func (v *view) refresh() {
 			v.status.Configure(tk.Txt("Not updated: " + err.Error()))
 			return
 		}
-		v.show(attempts, bans, trusted)
+		v.show(attempts, bans, trusted, players)
 	})
 }
 
-func (v *view) show(attempts []wire.Attempt, list wire.Bans, trusted []wire.Trusted) {
+func (v *view) show(attempts []wire.Attempt, list wire.Bans, trusted []wire.Trusted, players wire.Players) {
 	bans := list.Bans
-	v.attempts, v.bans, v.trusted = attempts, bans, trusted
+	v.attempts, v.bans, v.trusted, v.players = attempts, bans, trusted, players
 	rows, back := make([]row, 0, len(attempts)), []row{}
 	for _, a := range attempts {
 		id := strconv.FormatInt(a.ID, 10)
-		rows = append(rows, row{id: id, cells: attemptRow(a), tag: a.Action})
+		rows = append(rows, row{id: id, cells: attemptRow(a), tag: a.Action, icon: v.app.icons.get(attemptIcon(a))})
 		if a.Back != nil {
-			back = append(back, row{id: id, cells: backRow(a), tag: a.Action})
+			back = append(back, row{id: id, cells: backRow(a), tag: a.Action, icon: v.app.icons.get("back-16")})
 		}
 	}
 	v.attemptTable.fill(rows)
@@ -208,18 +278,43 @@ func (v *view) show(attempts []wire.Attempt, list wire.Bans, trusted []wire.Trus
 		v.tabs.Select(v.attemptPage.Window)
 	}
 	v.noted = true
+	rows = make([]row, 0, len(players.Players))
+	for _, p := range players.Players {
+		tag := ""
+		if p.Kind != "" {
+			tag = "vpn"
+		}
+		rows = append(rows, row{id: p.Ref, cells: onlineRow(p), tag: tag, icon: v.app.icons.get("online-16")})
+	}
+	v.onlineTable.fill(rows)
 	rows = make([]row, 0, len(bans))
 	for _, b := range bans {
-		rows = append(rows, row{id: banID(b), cells: banRow(b)})
+		rows = append(rows, row{id: banID(b), cells: banRow(b), icon: v.app.icons.get("ban-16")})
 	}
 	v.banTable.fill(rows)
 	rows = make([]row, 0, len(trusted))
 	for _, t := range trusted {
-		rows = append(rows, row{id: strconv.FormatInt(t.ID, 10), cells: trustedRow(t)})
+		rows = append(rows, row{id: strconv.FormatInt(t.ID, 10), cells: trustedRow(t), icon: v.app.icons.get("trust-16")})
 	}
 	v.trustedTable.fill(rows)
 	v.selected()
-	v.status.Configure(tk.Txt(statusText(len(back), len(attempts), list, time.Now())))
+	v.nameTabs()
+	status := statusText(list.Trial)
+	if time.Now().Before(v.messageUntil) {
+		status = v.message
+	}
+	v.status.Configure(tk.Txt(status))
+	v.server.Configure(tk.Txt(serverText(players)))
+	v.back.Configure(tk.Txt(strconv.Itoa(len(back)) + " came back"))
+	v.active.Configure(tk.Txt(count(len(bans), "active ban")))
+	v.updated.Configure(tk.Txt("Updated " + time.Now().Format("15:04:05")))
+}
+
+func attemptIcon(a wire.Attempt) string {
+	if a.Action == "block" {
+		return "ban-16"
+	}
+	return "door-16"
 }
 
 func (v *view) on(page *tk.TFrameWidget) bool { return v.tabs.Select("") == page.String() }
@@ -259,34 +354,46 @@ func (v *view) selectedTrusted() (wire.Trusted, bool) {
 
 // selected updates the details and buttons for the selected row.
 func (v *view) selected() {
-	text := "Select a user to see why Trapcat noticed them."
+	hint := func(title, text string) details {
+		return details{title: title, rows: []detail{{pieces: []piece{{text, "hint"}}}}}
+	}
+	d := hint("Nobody selected", "Select a user to see why Trapcat noticed them.")
 	a, isAttempt := v.selectedAttempt()
 	b, isBan := v.selectedBan()
 	t, isTrusted := v.selectedTrusted()
+	p, isOnline := v.selectedPlayer()
 	switch {
 	case isAttempt:
-		text = attemptDetails(a)
+		d = attemptDetails(a)
 	case isBan:
-		text = banDetails(b)
+		d = banDetails(b)
 	case isTrusted:
-		text = trustedDetails(t)
+		d = trustedDetails(t)
+	case isOnline:
+		d = playerDetails(p)
 	case v.on(v.terminalPage):
-		text = "Type a command and press Enter, for example: tckick Tom spam\nThe same commands work in the game, with a slash: /tckick Tom spam"
+		d = hint("Terminal", "Type a command and press Enter, for example:\n\ntckick Tom spam\n\nThe same commands work in the game, with a slash:\n\n/tckick Tom spam")
 		tk.Focus(v.terminal.input)
 	case v.on(v.backPage):
-		text = "Banned players who came back and were recognized for sure. Select one to see details."
+		d = hint("Came Back", "Banned players who came back and were recognized for sure. Select one to see details.")
+	case v.on(v.onlinePage) && !v.players.Connected:
+		d = hint("No game server", "To see who is online, your game server needs the Trapcat script of Build 15 or newer, and Trapcat itself Build 16.")
+	case v.on(v.onlinePage):
+		d = hint("Online", "Who is on the server now. Select a player to kick or ban them.")
 	case v.on(v.trustedPage):
-		text = "Trusted users get in, unless they are banned themselves. Select one to see details."
+		d = hint("Trusted", "Trusted users get in, unless they are banned themselves. Select one to see details.")
 	case v.on(v.banPage):
-		text = "Select a ban to see its details."
+		d = hint("Bans", "Select a ban to see its details.")
 	}
-	v.details.Configure(tk.State("normal"))
-	v.details.Delete("1.0", tk.END)
-	v.details.Insert("1.0", text)
-	v.details.Configure(tk.State("disabled"))
-	v.unban.Configure(tk.State(enabled(isBan && !b.Server)))
-	v.trust.Configure(tk.State(enabled(isAttempt)))
-	v.untrust.Configure(tk.State(enabled(isTrusted)))
+	if text := d.String(); text != v.shown {
+		v.shown = text
+		showDetails(v.details, d)
+	}
+	v.unban.enable(isBan && !b.Server)
+	v.kick.enable(isOnline)
+	v.cooldown.enable(isOnline)
+	v.trust.enable(isAttempt)
+	v.untrust.enable(isTrusted)
 }
 
 func enabled(on bool) string {
@@ -296,16 +403,22 @@ func enabled(on bool) string {
 	return "disabled"
 }
 
-func (v *view) copyIP() {
-	ip := ""
+// selectedIP returns the address in the selected row, or "".
+func (v *view) selectedIP() string {
 	if a, ok := v.selectedAttempt(); ok {
-		ip = a.IP
+		return a.IP
 	} else if b, ok := v.selectedBan(); ok {
-		ip = b.IP
+		return b.IP
 	} else if t, ok := v.selectedTrusted(); ok {
-		ip = t.IP
+		return strings.TrimSuffix(t.IP, "/64")
+	} else if p, ok := v.selectedPlayer(); ok {
+		return p.IP
 	}
-	if ip != "" {
+	return ""
+}
+
+func (v *view) copyIP() {
+	if ip := v.selectedIP(); ip != "" {
 		tk.ClipboardClear()
 		tk.ClipboardAppend(ip)
 	}
@@ -313,6 +426,10 @@ func (v *view) copyIP() {
 
 // showBan bans the selected user, or asks for an IP if none is selected.
 func (v *view) showBan() {
+	if p, ok := v.selectedPlayer(); ok {
+		v.showBanPlayer(p)
+		return
+	}
 	d := newDialog("Ban User")
 	var ip, name *tk.TEntryWidget
 	a, ok := v.selectedAttempt()
@@ -416,7 +533,7 @@ func (v *view) showAppeal() {
 				showError("Nobody was found.", err)
 				return
 			}
-			v.askTrust(a, attemptDetails(a))
+			v.askTrust(a, attemptDetails(a).String())
 		})
 		return nil
 	})
@@ -438,7 +555,8 @@ type table struct {
 type row struct {
 	id    string
 	cells []string
-	tag   string // "block" and "flag" have their own color
+	tag   string // the ones in newTable have their own color
+	icon  *tk.Img
 }
 
 func newTable(parent *tk.TFrameWidget, columns []column, onSelect func()) *table {
@@ -448,17 +566,19 @@ func newTable(parent *tk.TFrameWidget, columns []column, onSelect func()) *table
 	}
 	bar := parent.TScrollbar()
 	tk.Pack(bar, tk.Side("right"), tk.Fill("y"))
-	t := &table{tree: parent.TTreeview(tk.Columns(ids), tk.Show("headings"), tk.Selectmode("browse"),
+	t := &table{tree: parent.TTreeview(tk.Columns(ids), tk.Show("tree headings"), tk.Selectmode("browse"),
 		tk.Yscrollcommand(func(e *tk.Event) { e.ScrollSet(bar) }))}
 	tk.Pack(t.tree, tk.Fill("both"), tk.Expand(true))
 	bar.Configure(tk.Command(func(e *tk.Event) { e.Yview(t.tree) }))
+	t.tree.Column("#0", tk.Width(40), tk.Stretch(false)) // the icon
 	for i, c := range columns {
 		t.tree.Column(i, tk.Anchor("w"), tk.Width(c.width))
 		t.tree.Heading(i, tk.Txt(c.title), tk.Anchor("w"))
 	}
-	t.tree.TagConfigure("block", tk.Foreground("#b00000"))
-	t.tree.TagConfigure("trial", tk.Foreground("#b00000"))
-	t.tree.TagConfigure("flag", tk.Foreground("#806000"))
+	t.tree.TagConfigure("block", tk.Foreground("#b00000"), tk.Background("#fdeaea"))
+	t.tree.TagConfigure("trial", tk.Foreground("#805000"), tk.Background("#fff5df"))
+	t.tree.TagConfigure("flag", tk.Foreground("#805000"), tk.Background("#fff5df"))
+	t.tree.TagConfigure("vpn", tk.Foreground("#4a25b0"), tk.Background("#f0ebff"))
 	tk.Bind(t.tree, "<<TreeviewSelect>>", tk.Command(onSelect))
 	return t
 }
@@ -479,7 +599,7 @@ func (t *table) fill(rows []row) {
 		t.tree.Delete(r.id)
 	}
 	for _, r := range rows {
-		t.tree.Insert("", "end", tk.Id(r.id), tk.Values(r.cells), tk.Tags(r.tag))
+		t.tree.Insert("", "end", tk.Id(r.id), tk.Values(r.cells), tk.Tags(r.tag), tk.Image(r.icon))
 	}
 	t.rows = rows
 	if slices.ContainsFunc(rows, func(r row) bool { return r.id == keep }) {

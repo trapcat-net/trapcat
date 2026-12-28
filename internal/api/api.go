@@ -60,6 +60,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/simple/ban", s.simple(s.simpleBan, "ip", "reason", "duration_seconds", "name", "client_id", "banned_by"))
 	mux.HandleFunc("POST /v1/simple/bans", s.simple(s.simpleBans, "version", "offset", "limit"))
 	if s.Console != nil {
+		mux.HandleFunc("GET /v1/players", s.auth(s.players))
 		mux.HandleFunc("POST /v1/commands", s.auth(s.command))
 		mux.HandleFunc("POST /v1/simple/command", s.simple(s.simpleCommand, "session", "player", "serial", "admin", "command"))
 		mux.HandleFunc("POST /v1/simple/sync", s.simple(s.simpleSync, "service", "session", "players"))

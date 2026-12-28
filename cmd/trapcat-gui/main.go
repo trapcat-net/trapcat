@@ -41,27 +41,29 @@ func main() {
 // app is the one window. It shows either the start screen or the lists.
 // Its methods must run on the Tk thread.
 type app struct {
-	logo *tk.Img
-	page *tk.TFrameWidget // current contents of the window
-	view *view            // nil on the start screen
+	logo  *tk.Img
+	icons icons
+	page  *tk.TFrameWidget // current contents of the window
+	view  *view            // nil on the start screen
 }
 
 func newApp() *app {
 	useNativeTheme()
-	a := &app{logo: tk.NewPhoto(tk.Data(logo))}
+	a := &app{logo: tk.NewPhoto(tk.Data(logo)), icons: icons{}}
+	tk.App.Configure(tk.Padx(0), tk.Pady(0))
 	tk.App.IconPhoto(tk.DefaultIcon(), a.logo) // also for dialogs
 	return a
 }
 
-// useNativeTheme makes the window look like other programs on the system.
+// useNativeTheme makes the window look like classic programs on the system.
 func useNativeTheme() {
 	switch runtime.GOOS {
 	case "windows":
-		tk.StyleThemeUse("vista")
+		tk.StyleThemeUse("winnative")
 	case "darwin":
 		tk.StyleThemeUse("aqua")
 	default:
-		tk.StyleThemeUse("clam")
+		tk.StyleThemeUse("alt")
 	}
 }
 

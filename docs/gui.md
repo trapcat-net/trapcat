@@ -1,7 +1,10 @@
 # Trapcat admin window
 
 `trapcat-gui` is a small desktop program for admins. It shows who tried to get
-in, why Trapcat noticed them, and who is banned. It can ban, unban, trust users and look up appeal codes, and has a terminal for commands.
+in, why Trapcat noticed them, and who is banned. It also shows who is online. It can
+ban, kick, trust users and look up appeal codes, and has a terminal for commands.
+
+![The admin window](https://github.com/trapcat-net/trapcat/raw/main/assets/gui.png)
 
 It is a separate download, because servers do not need it. It runs on Windows,
 Linux and macOS, and talks to the running agent through the
@@ -55,6 +58,21 @@ if you agree.
 Users who look fine are never listed. Others are forgotten after 30 days; you
 can change that with `storage.keep_attempts_days`.
 
+## Online
+
+Who is on the server now. Select a player, then:
+
+- **Kick:** they can join again at once.
+- **Cooldown:** kicks, and keeps their account and IP out for 5 minutes to 24 hours. This is not a ban.
+- **Ban:** bans by account, name and IP, and kicks.
+- **Info:** provider, country, VPN, and whether they are banned or trusted. Without a selection it asks for a
+  player or an IP.
+
+Purple rows are players with a VPN, Tor or datacenter address. Many honest players use one.
+
+The tab needs Trapcat Build 16 or newer and, on the game server, the
+[script](https://github.com/trapcat-net/trapcat/tree/main/plugins/pawn) of Build 15 or newer.
+
 ## Bans
 
 All active bans. **Unban** lifts the selected one. Bans **from** the server were made with
@@ -68,7 +86,7 @@ everybody else. Banning a user also ends their trust.
 
 This tab stays empty with a Trapcat older than Build 13.
 
-The lists refresh every 10 seconds, or press F5.
+The lists refresh every 5 seconds, or press F5.
 
 ## Terminal
 

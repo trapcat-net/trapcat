@@ -5,11 +5,13 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/trapcat-net/trapcat/internal/identity"
+	"github.com/trapcat-net/trapcat/internal/wire"
 )
 
 const (
@@ -181,6 +183,27 @@ func (c *Console) online(from caller) []target {
 	})
 	return unique
 }
+
+// Players returns everybody who is on a game server.
+func (c *Console) Players() wire.Players {
+	online := c.online(caller{})
+	out := wire.Players{Connected: c.connected(), Players: make([]wire.Player, 0, len(online))}
+	for _, t := range online {
+		p := wire.Player{Ref: t.ref(), ID: t.ID, Server: t.service, Name: t.Name, IP: t.IP.String(), LoggedIn: t.ClientID != ""}
+		if c.describe != nil {
+			n := c.describe(t.IP)
+			p.Provider, p.Country, p.Kind = n.Provider, n.Country, n.Kind
+		}
+		out.Players = append(out.Players, p)
+	}
+	return out
+}
+
+// ref names exactly this player, unlike a number or name that somebody else
+// can have a moment later.
+func (t target) ref() string { return fmt.Sprintf("#%d.%d@%s", t.ID, t.Serial, t.session) }
+
+var isRef = regexp.MustCompile(`^#\d+\.\d+@[0-9a-f]+$`)
 
 // connected reports whether any game server reports its players.
 func (c *Console) connected() bool {

@@ -23,6 +23,11 @@ const (
 	maxPlayerID = 100_000
 )
 
+// players lists who is on the game servers.
+func (s *Server) players(w http.ResponseWriter, _ *http.Request) {
+	s.writeJSON(w, http.StatusOK, s.Console.Players())
+}
+
 // command carries out a command from the admin window or a terminal.
 func (s *Server) command(w http.ResponseWriter, r *http.Request) {
 	var req wire.CommandRequest

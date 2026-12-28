@@ -25,10 +25,21 @@ func TestBack(t *testing.T) {
 	if n := len(backRow(a)); n != len(backColumns) {
 		t.Fatalf("%d cells for %d columns", n, len(backColumns))
 	}
-	if got := attemptDetails(a); !strings.HasPrefix(got, "BANNED PLAYER IS BACK: Tom_2 is Tom\n") || !strings.Contains(got, "\nLet in (trial): 90 of 100") {
+	a.Back.Reason, a.Back.BannedBy = "cheating", "Admin1"
+	d := attemptDetails(a)
+	styles := map[string]string{}
+	for _, r := range d.rows {
+		for _, p := range r.pieces {
+			styles[p.style] = p.text
+		}
+	}
+	if styles["admin"] != "Admin1" || styles["reason"] != "cheating" {
+		t.Fatalf("not highlighted: %+v", styles)
+	}
+	if got := d.String(); !strings.HasPrefix(got, "BANNED PLAYER IS BACK\nTom_2 is Tom\n") || !strings.Contains(got, "\nResult: Let in (trial), 90 of 100") {
 		t.Fatalf("got %q", got)
 	}
-	if got := statusText(1, 2, wire.Bans{Trial: true}, time.Now()); !strings.HasPrefix(got, "TRIAL MODE, nobody is blocked.  1 banned player came back, 2 users") {
+	if got := statusText(true); got != "TRIAL MODE, nobody is blocked" {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -37,7 +48,24 @@ func TestTrustedRow(t *testing.T) {
 	if n := len(trustedRow(wire.Trusted{})); n != len(trustedColumns) {
 		t.Fatalf("%d cells for %d columns", n, len(trustedColumns))
 	}
-	if got := trustedDetails(wire.Trusted{Name: "Tom", Note: "brother"}); !strings.Contains(got, "by name and IP") || !strings.HasSuffix(got, "Note: brother") {
+	if got := trustedDetails(wire.Trusted{Name: "Tom", Note: "brother"}).String(); !strings.Contains(got, "name and IP") || !strings.HasSuffix(got, "Note: brother") {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestOnline(t *testing.T) {
+	if n := len(onlineRow(wire.Player{})); n != len(onlineColumns) {
+		t.Fatalf("%d cells for %d columns", n, len(onlineColumns))
+	}
+	for name, want := range map[string]string{"1 day": "1d", "30 days": "30d"} {
+		if got := commandDuration(name); got != want {
+			t.Fatalf("%s: got %q", name, got)
+		}
+	}
+	if got := quoted("Two Words"); got != `"Two Words"` {
+		t.Fatalf("got %q", got)
+	}
+	if got := serverText(wire.Players{}); got != "No game server connected" {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -54,11 +82,11 @@ func TestDurationsAreComplete(t *testing.T) {
 }
 
 func TestDetails(t *testing.T) {
-	got := attemptDetails(wire.Attempt{Action: "block", Score: 85, First: time.Now(), Reasons: []string{"one", "two"}})
-	if !strings.HasPrefix(got, "Blocked: 85 of 100") || !strings.HasSuffix(got, "\n• one\n• two") {
+	got := attemptDetails(wire.Attempt{Action: "block", Score: 85, First: time.Now(), Reasons: []string{"one", "two"}}).String()
+	if !strings.Contains(got, "Result: Blocked, 85 of 100") || !strings.Contains(got, "\nWhy: • one\n• two") {
 		t.Fatalf("got %q", got)
 	}
-	if got := banDetails(wire.Ban{}); !strings.Contains(got, "Expires: Never") || !strings.Contains(got, "No client ID") {
+	if got := banDetails(wire.Ban{}).String(); !strings.Contains(got, "Expires: Never") || !strings.Contains(got, "Account: not known") {
 		t.Fatalf("got %q", got)
 	}
 }

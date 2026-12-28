@@ -186,7 +186,7 @@ To let them in from now on: trapcat trust K7M-4QX
 
 ## Admin window
 
-`trapcat-gui` shows admins who tried to get in and why, and can ban, unban, trust users and look up appeal codes. Its terminal takes the [same commands as the game](#commands-in-the-game). It is a separate, small program for Windows, Linux and macOS.
+`trapcat-gui` shows admins who tried to get in and why, and who is online, and can ban, kick, trust users and look up appeal codes. Its terminal takes the [same commands as the game](#commands-in-the-game). It is a separate, small program for Windows, Linux and macOS.
 
 <p align="center"><img src="assets/gui.png" alt="The Trapcat admin window with a banned player who came back" width="720"></p>
 
@@ -315,6 +315,7 @@ assets/             logo and wordmark
 - [x] Appeal codes, trusted users, and a backup before each database update
 - [x] Bans made on the game server itself, "banned player is back" with provider and country, trial mode
 - [x] Trapcat commands in the game and in the admin window
+- [x] Admin window with icons, and who is online with one click to kick or ban
 - [ ] A Trapcat panel in the game
 - [ ] nftables blocking
 - [ ] TCP/IP fingerprinting

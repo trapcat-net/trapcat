@@ -223,6 +223,26 @@ func TestUnban(t *testing.T) {
 	f.want(false, "tcunban Tom", "Tom is not banned")
 }
 
+func TestPlayers(t *testing.T) {
+	f := newFixture(t, Options{})
+	got := f.Players()
+	if !got.Connected || len(got.Players) != 5 {
+		t.Fatalf("got %+v", got)
+	}
+	tom := got.Players[1]
+	if tom.Name != "Tom" || tom.Server != "game" || tom.Kind != "VPN" || tom.Country != "Netherlands" || !tom.LoggedIn || got.Players[3].LoggedIn {
+		t.Fatalf("got %+v", got)
+	}
+	f.want(true, "tckick "+tom.Ref+" spam", "Kicked Tom (player 1). Reason: spam")
+	// Somebody else has the number and even the name now.
+	f.Sync("game", f.session, []Player{{ID: 1, Serial: 2, Name: "Tom", IP: netip.MustParseAddr("192.0.2.9")}}, nil)
+	f.want(false, "tcban "+tom.Ref, "This player left the server.")
+	f.clock = f.clock.Add(time.Minute)
+	if got := f.Players(); got.Connected || len(got.Players) != 0 {
+		t.Fatalf("a silent server still has players: %+v", got)
+	}
+}
+
 func TestSessions(t *testing.T) {
 	f := newFixture(t, Options{})
 	// After a restart of trapcat the script's session is unknown.

@@ -304,6 +304,18 @@ When a player types a command, send `POST /v1/simple/command` with `session`, `p
 their client ID must be under `commands: admins:` in the config. Show the answer only to that player: it can
 hold an IP address. Both answers use the Windows-1252 code page.
 
+## GET /v1/players
+
+Lists who is on the game servers that send `/v1/simple/sync`.
+
+```json
+{"connected": true, "players": [{"ref": "#5.12@9f2c41d07a6be385", "id": 5, "server": "game-server", "name": "Tom",
+  "ip": "203.0.113.7", "provider": "Home Net", "country": "Germany", "kind": "", "logged_in": true}]}
+```
+
+`connected` is false if no game server reports its players. `kind` is `VPN`, `Tor`, `datacenter` or empty.
+Use `ref` in a command instead of the name to mean exactly this player: `tckick #5.12@9f2c41d07a6be385 spam`.
+
 ## POST /v1/commands
 
 Carries out a command as the terminal in the admin window does.

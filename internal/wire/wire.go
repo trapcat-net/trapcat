@@ -91,6 +91,25 @@ type TrustRequest struct {
 	Note      string `json:"note,omitempty"`
 }
 
+// Player is somebody on a game server.
+type Player struct {
+	Ref      string `json:"ref"`    // names exactly this player in a command, also if two have the same name
+	ID       int    `json:"id"`     // their number on the server
+	Server   string `json:"server"` // the service from the config
+	Name     string `json:"name"`   // may be empty
+	IP       string `json:"ip"`
+	Provider string `json:"provider"`  // internet provider, may be empty
+	Country  string `json:"country"`   // where the address is registered, may be empty
+	Kind     string `json:"kind"`      // "VPN", "Tor" or "datacenter", or empty
+	LoggedIn bool   `json:"logged_in"` // whether their account is known
+}
+
+// Players is the answer to GET /v1/players.
+type Players struct {
+	Connected bool     `json:"connected"` // whether any game server reports its players
+	Players   []Player `json:"players"`
+}
+
 // CommandRequest is the body of POST /v1/commands.
 type CommandRequest struct {
 	Command string `json:"command"` // such as "tcban Tom cheating"

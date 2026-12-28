@@ -2,6 +2,30 @@
 
 Each release is a numbered build, from Build 1 on. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 16 · Paw
+
+A new look for the admin window: find everything at a glance.
+
+### Features
+
+- **Toolbar with big icons** for everything an admin does. Buttons that do not fit the selected row are gray
+- **Online:** a new tab with who is on the server now, with internet provider, country and VPN. Select a player, then **Kick**, **Cooldown**, **Ban** or **Info**, without typing a command
+- **Tabs with icons and numbers**, so you see at once that somebody came back
+- **Colors and icons in the lists:** red for blocked, yellow for let in but suspicious, purple for a VPN
+- **Details on the right** instead of below, with more room for the list. The admin who banned and the reason stand out in their own boxes
+- Click the logo in the corner to see who made Trapcat
+- API: `GET /v1/players` lists who is on the game servers
+
+### Changes
+
+- The lists refresh every 5 seconds instead of 10
+- What the buttons do is also written in the tab **Terminal**
+
+### Notes
+
+- **Online**, **Kick** and **Cooldown** need this build of Trapcat on the server, and the script of Build 15 or newer on the game server. The rest also works with an older Trapcat
+- The script for game servers and the database do not change
+
 ## Build 15 · Paw
 
 Ban, kick and look up players with a command, in the game and in the admin window.

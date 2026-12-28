@@ -100,6 +100,14 @@ func TestCommandFromATerminal(t *testing.T) {
 	if _, err := c.Command(ctx, strings.Repeat("x", maxCommand+1)); err == nil {
 		t.Fatal("a huge command was accepted")
 	}
+	if got, err := c.Players(ctx); err != nil || got.Connected {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	session, _ := s.Console.Sync(game.Name, "", nil, nil)
+	s.Console.Sync(game.Name, session, []console.Player{{ID: 5, Serial: 1, Name: "Tom", IP: netip.MustParseAddr("192.0.2.7")}}, nil)
+	if got, err := c.Players(ctx); err != nil || !got.Connected || len(got.Players) != 1 || got.Players[0].IP != "192.0.2.7" {
+		t.Fatalf("got %+v %v", got, err)
+	}
 	wrong, _ := client.New(srv.URL, strings.Repeat("x", 32))
 	if _, err := wrong.Command(ctx, "tchelp"); err == nil {
 		t.Fatal("a wrong token was accepted")
@@ -107,6 +115,9 @@ func TestCommandFromATerminal(t *testing.T) {
 	old := httptest.NewServer(newServer().Handler())
 	defer old.Close()
 	c, _ = client.New(old.URL, testToken)
+	if got, err := c.Players(ctx); err != nil || got.Connected {
+		t.Fatalf("got %+v %v", got, err)
+	}
 	if _, err := c.Command(ctx, "tchelp"); err == nil || !strings.Contains(err.Error(), "Build 15") {
 		t.Fatalf("got %v", err)
 	}

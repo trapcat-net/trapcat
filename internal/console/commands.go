@@ -108,6 +108,12 @@ func (c *Console) find(from caller, who string) (target, error) {
 	match := func(ok func(target) bool) []target {
 		return slices.DeleteFunc(slices.Clone(players), func(t target) bool { return !ok(t) })
 	}
+	if isRef.MatchString(who) {
+		if found := match(func(t target) bool { return t.ref() == who }); len(found) == 1 {
+			return found[0], nil
+		}
+		return target{}, refusal("This player left the server.")
+	}
 	id, err := strconv.Atoi(who)
 	found := match(func(t target) bool { return err == nil && t.ID == id })
 	if len(found) == 0 {
