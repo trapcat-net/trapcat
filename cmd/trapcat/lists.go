@@ -17,6 +17,27 @@ import (
 // httpClient is the client used to download lists; tests replace it.
 var httpClient = func() *http.Client { return &http.Client{Timeout: 2 * time.Minute} }
 
+// listRetries are the waits before a failed download is tried again. A source
+// may refuse for a moment, and the next update is a day away.
+var listRetries = []time.Duration{5 * time.Second, 30 * time.Second}
+
+// fetchList downloads a list, if needed more than once.
+func fetchList(ctx context.Context, l listFile, client *http.Client, ua string) (iplist.Stats, error) {
+	st, err := l.fetch(ctx, client, ua)
+	for _, wait := range listRetries {
+		if err == nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return st, ctx.Err()
+		case <-time.After(wait):
+		}
+		st, err = l.fetch(ctx, client, ua)
+	}
+	return st, err
+}
+
 func cmdLists(ctx context.Context, e env, args []string) error {
 	if len(args) > 0 && args[0] == "update" {
 		return cmdListsUpdate(ctx, e, args[1:])
@@ -134,7 +155,7 @@ func cmdListsUpdate(ctx context.Context, e env, args []string) error {
 	ua := "trapcat/build-" + version.Build
 	failed := 0
 	for _, l := range files {
-		st, err := l.fetch(ctx, client, ua)
+		st, err := fetchList(ctx, l, client, ua)
 		if err != nil {
 			failed++
 			fmt.Fprintf(e.stderr, "%s: %v\n", l.name, err)

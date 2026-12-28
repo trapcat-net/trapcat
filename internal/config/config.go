@@ -16,11 +16,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// DefaultPath is where trapcat looks for its configuration when none is given.
-const DefaultPath = "/etc/trapcat/config.yaml"
-
 // Config is the whole trapcat configuration.
 type Config struct {
+	Use       string    `yaml:"use"` // what the admin window is for: game, app or server
 	Protect   []Service `yaml:"protect"`
 	Detection Detection `yaml:"detection"`
 	Scoring   Scoring   `yaml:"scoring"`
@@ -217,9 +215,10 @@ func (a API) validate() []error {
 // Default returns a configuration with safe defaults.
 func Default() Config {
 	return Config{
+		Use: UseGame,
 		Detection: Detection{
 			VPNCheck: true, SimilarNames: true,
-			ListsDir: "/var/lib/trapcat/lists",
+			ListsDir: filepath.Join(DataDir, "lists"),
 			Lists:    DefaultLists(),
 
 			ProvidersURL: DefaultProvidersURL,
@@ -230,7 +229,7 @@ func Default() Config {
 
 		ServerBans: ServerBans{EverySeconds: 5, MySQL: MySQL{Address: "127.0.0.1:3306"}},
 
-		Storage: Storage{Path: "/var/lib/trapcat/trapcat.db", KeepAttemptsDays: 30, KeepSeenDays: 180},
+		Storage: Storage{Path: filepath.Join(DataDir, "trapcat.db"), KeepAttemptsDays: 30, KeepSeenDays: 180},
 	}
 }
 
@@ -276,6 +275,9 @@ func unknownSettings(data []byte) []string {
 // Validate checks that the configuration makes sense.
 func (c Config) Validate() error {
 	var errs []error
+	if err := ValidUse(c.Use); err != nil {
+		errs = append(errs, err)
+	}
 	if len(c.Protect) == 0 {
 		errs = append(errs, errors.New("protect: list at least one service"))
 	}

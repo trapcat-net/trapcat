@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "try/**"] # try/... is for trying a change without a pull request
   pull_request:
 
 permissions:
@@ -66,6 +66,45 @@ jobs:
           if grep -iE "warning|error" pawn.log; then exit 1; fi
           test -s example.amx
           cmp plugins/pawn/filterscript/trapcat.amx "$RUNNER_TEMP/before.amx"
+
+  # Builds the setup for Windows as the release does, then installs it for real.
+  setup-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build
+        env:
+          GOOS: windows
+          CGO_ENABLED: "0"
+        run: |
+          mkdir out
+          go build -trimpath -ldflags "-s -w" -o out/ ./cmd/trapcat
+          go build -trimpath -ldflags "-s -w -H windowsgui" -o out/ ./cmd/trapcat-gui
+          sudo apt-get update -q
+          sudo apt-get install -qy nsis
+          deploy/windows/build.sh 1 out/trapcat.exe out/trapcat-gui.exe out/trapcat-setup.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: setup
+          path: out/trapcat-setup.exe
+          retention-days: 3
+
+  setup:
+    needs: setup-build
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: setup
+          path: out
+      - name: Install, update and uninstall
+        shell: pwsh
+        run: deploy/windows/test.ps1 -Setup "$PWD/out/trapcat-setup.exe"
 
   lint:
     runs-on: ubuntu-latest

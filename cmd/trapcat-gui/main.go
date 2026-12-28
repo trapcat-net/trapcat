@@ -49,6 +49,7 @@ type app struct {
 
 func newApp() *app {
 	useNativeTheme()
+	softSelection()
 	a := &app{logo: tk.NewPhoto(tk.Data(logo)), icons: icons{}}
 	tk.App.Configure(tk.Padx(0), tk.Pady(0))
 	tk.App.IconPhoto(tk.DefaultIcon(), a.logo) // also for dialogs
@@ -65,6 +66,12 @@ func useNativeTheme() {
 	default:
 		tk.StyleThemeUse("alt")
 	}
+}
+
+// softSelection marks the selected row in light blue and leaves out the text
+// color, so that red and purple rows keep theirs.
+func softSelection() {
+	tk.StyleMap("Treeview", tk.Background, "selected", "#c5dcf7", tk.Foreground, "disabled", "#808080")
 }
 
 // fontFamily is the font of normal text.
@@ -90,13 +97,14 @@ func (a *app) newPage(title string) *tk.TFrameWidget {
 	return a.page
 }
 
-// connect opens the lists of the agent that c talks to.
-func (a *app) connect(c *client.Client) {
+// connect opens the lists of the agent that c talks to. The path is its
+// config file, or empty if it is on another computer.
+func (a *app) connect(c *client.Client, path, use string) {
 	if c.Exposed() && !ask("The connection to "+c.Host()+" is not encrypted.",
 		"Others on the network could read the token. Use an SSH tunnel or https if you can.\n\nConnect anyway?") {
 		return
 	}
-	a.showView(c)
+	a.showView(c, path, use)
 }
 
 func (a *app) about() {

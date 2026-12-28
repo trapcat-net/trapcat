@@ -19,10 +19,13 @@ import (
 	"github.com/trapcat-net/trapcat/internal/version"
 )
 
-const usage = `Trapcat: stops banned users from coming back.
+var usage = `Trapcat: stops banned users from coming back.
 
 Usage:
+  trapcat setup --use game|app|server    write a first config for what you protect, or change
+                                         what an existing one is used for
   trapcat run          [--config FILE]   start the agent
+  trapcat service install|stop|remove    on Windows: run the agent in the background
   trapcat check-config [--config FILE]   validate a config file and exit
   trapcat back                           list banned players who came back
   trapcat ban IP [--name NAME] [--client-id ID] [--reason TEXT] [--by ADMIN] [--for DURATION]
@@ -76,6 +79,10 @@ func cli(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, version.String())
 	case "check-config":
 		err = cmdCheckConfig(e, args[1:])
+	case "setup":
+		err = cmdSetup(e, args[1:])
+	case "service":
+		err = cmdService(e, args[1:])
 	case "run":
 		err = cmdRun(ctx, e, args[1:])
 	case "back":
@@ -188,6 +195,13 @@ func cmdCheckConfig(e env, args []string) error {
 
 // cmdRun starts the agent and waits until it is told to stop.
 func cmdRun(ctx context.Context, e env, args []string) error {
+	if asService() {
+		return runService(e, func(ctx context.Context, e env) error { return runAgent(ctx, e, args) })
+	}
+	return runAgent(ctx, e, args)
+}
+
+func runAgent(ctx context.Context, e env, args []string) error {
 	fs, path := flags(e, "run")
 	cfg, _, err := loadConfig(fs, path, args, 0)
 	if err != nil {

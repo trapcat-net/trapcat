@@ -188,11 +188,12 @@ func newDetailsPanel(parent *tk.TFrameWidget) *tk.TextWidget {
 	t.TagConfigure("row", tk.Lmargin2(66), tk.Spacing1(2), tk.Spacing3(2))
 	t.TagConfigure("label", tk.Foreground("#666666"))
 	box := func(style, background, color string) {
-		t.TagConfigure(style, tk.Background(background), tk.Foreground(color), tk.Font(fontFamily(), 9, "bold"), tk.Relief("raised"), tk.Borderwidth(1))
+		t.TagConfigure(style, tk.Background(background), tk.Foreground(color), tk.Font(fontFamily(), 9, "bold"))
 	}
-	box("admin", "#cfe3fb", "#0b2f78")
-	box("reason", "#ffe48a", "#4a2c00")
-	box("vpn", "#6f45e0", "white")
+	// Soft colors: the red line at the top must stay the loudest.
+	box("admin", "#dbe7f5", "#2b4a78")
+	box("reason", "#f7ebc3", "#5f4a14")
+	box("vpn", "#e4dcf7", "#553a9c")
 	t.TagConfigure("bad", tk.Foreground("#c01010"), tk.Font(fontFamily(), 9, "bold"))
 	t.TagConfigure("warn", tk.Foreground("#805000"), tk.Font(fontFamily(), 9, "bold"))
 	return t

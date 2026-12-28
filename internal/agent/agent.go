@@ -50,6 +50,8 @@ type Agent struct {
 
 	// Trial only reports whom trapcat would block, and lets everybody in.
 	Trial bool
+	// Use tells the admin window what trapcat is used for.
+	Use string
 	// ServerBans follows the game server's own bans, or is nil.
 	ServerBans *serverbans.Follower
 
@@ -92,6 +94,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 		KeepAttempts: time.Duration(cfg.Storage.KeepAttemptsDays) * 24 * time.Hour,
 		KeepSeen:     time.Duration(cfg.Storage.KeepSeenDays) * 24 * time.Hour,
 		Trial:        cfg.Actions.Trial,
+		Use:          cfg.Use,
 		networks:     networks{provider: providers, lists: lists},
 		lists:        watched,
 	}
@@ -280,7 +283,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		if err != nil {
 			return errors.Join(err, a.Close())
 		}
-		srv := &api.Server{Judge: a, Store: a.Store, Services: a.Services, Token: a.API.Token, Trial: a.Trial, Console: a.Console, Log: a.Log}
+		srv := &api.Server{Judge: a, Store: a.Store, Services: a.Services, Token: a.API.Token, Trial: a.Trial, Use: a.Use, Console: a.Console, Log: a.Log}
 		wg.Go(func() {
 			if err := srv.Serve(ctx, ln); err != nil {
 				cancel(fmt.Errorf("api: %w", err))

@@ -10,6 +10,7 @@ import (
 	tk "modernc.org/tk9.0"
 
 	"github.com/trapcat-net/trapcat/internal/client"
+	"github.com/trapcat-net/trapcat/internal/config"
 	"github.com/trapcat-net/trapcat/internal/wire"
 )
 
@@ -28,6 +29,8 @@ type column struct {
 type view struct {
 	app      *app
 	c        *client.Client
+	path     string // the config file, if it is on this computer
+	use      string // what trapcat is used for; empty until the server says it
 	ctx      context.Context
 	cancel   context.CancelFunc
 	updating bool
@@ -68,16 +71,22 @@ type view struct {
 	credits      *credits // nil unless open
 }
 
-func (a *app) showView(c *client.Client) {
+func (a *app) showView(c *client.Client, path, use string) {
+	size := "1060x600"
+	if a.view != nil { // again, with other settings: keep the size the admin chose
+		size, _, _ = strings.Cut(tk.WmGeometry(tk.App), "+")
+		tk.App.Configure(tk.Mnu("")) // a second menu would make the window too tall
+		tk.Update()                  // lets other events run, so the old view must still be whole
+	}
 	p := a.newPage("Trapcat - " + c.Host())
-	v := &view{app: a, c: c}
+	v := &view{app: a, c: c, path: path, use: use}
 	v.ctx, v.cancel = context.WithCancel(context.Background())
 	a.view = v
 
 	tk.App.SetResizable(true, true)
 	tk.WmMinSize(tk.App, 780, 380)
-	tk.WmGeometry(tk.App, "1060x600")
 	v.menu()
+	tk.WmGeometry(tk.App, size) // after the menu, which takes some of the height
 
 	toolbar := p.Frame(tk.Relief("raised"), tk.Borderwidth(1))
 	tk.Pack(toolbar, tk.Fill("x"))
@@ -85,8 +94,10 @@ func (a *app) showView(c *client.Client) {
 	separator(toolbar)
 	a.newTool(toolbar, "ban", "Ban", v.showBan)
 	v.unban = a.newSwitchedTool(toolbar, "unban", "Unban", v.doUnban)
-	v.kick = a.newSwitchedTool(toolbar, "kick", "Kick", v.showKick)
-	v.cooldown = a.newSwitchedTool(toolbar, "cool", "Cooldown", v.showCooldown)
+	if v.game() {
+		v.kick = a.newSwitchedTool(toolbar, "kick", "Kick", v.showKick)
+		v.cooldown = a.newSwitchedTool(toolbar, "cool", "Cooldown", v.showCooldown)
+	}
 	separator(toolbar)
 	a.newTool(toolbar, "info", "Info", v.showInfo)
 	v.trust = a.newSwitchedTool(toolbar, "trust", "Trust", v.showTrust)
@@ -106,7 +117,9 @@ func (a *app) showView(c *client.Client) {
 	v.updated = cell("right", false)
 	v.active = cell("right", false)
 	v.back = cell("right", false)
-	v.server = cell("right", false)
+	if v.game() {
+		v.server = cell("right", false)
+	}
 	v.status = cell("left", true)
 	v.status.Configure(tk.Txt("Connecting..."))
 
@@ -136,6 +149,9 @@ func (a *app) showView(c *client.Client) {
 	go v.keepFresh()
 }
 
+// game reports whether to show what only game servers have.
+func (v *view) game() bool { return v.use == "" || v.use == config.UseGame }
+
 func separator(toolbar *tk.FrameWidget) {
 	tk.Pack(toolbar.Frame(tk.Width(2), tk.Relief("sunken"), tk.Borderwidth(1)), tk.Side("left"), tk.Fill("y"), tk.Padx(5), tk.Pady(6))
 }
@@ -161,6 +177,9 @@ func (v *view) nameTabs() {
 		{v.trustedPage, "trust-16", "Trusted", len(v.trusted)},
 		{v.terminalPage, "term-16", "Terminal", 0},
 	} {
+		if t.page == v.onlinePage && !v.game() {
+			continue
+		}
 		if t.rows > 0 {
 			t.text += " (" + strconv.Itoa(t.rows) + ")"
 		}
@@ -172,6 +191,7 @@ func (v *view) menu() {
 	menubar := tk.Menu()
 	file := menubar.Menu(tk.Tearoff(false))
 	file.AddCommand(tk.Lbl("Refresh"), tk.Accelerator("F5"), tk.Command(v.refresh))
+	file.AddCommand(tk.Lbl("Settings..."), tk.Command(v.showSettings))
 	file.AddCommand(tk.Lbl("Disconnect"), tk.Command(v.app.showStart))
 	file.AddSeparator()
 	file.AddCommand(tk.Lbl("Quit"), tk.ExitHandler())
@@ -179,8 +199,10 @@ func (v *view) menu() {
 	user := menubar.Menu(tk.Tearoff(false))
 	user.AddCommand(tk.Lbl("Ban..."), tk.Command(v.showBan))
 	user.AddCommand(tk.Lbl("Unban"), tk.Command(v.doUnban))
-	user.AddCommand(tk.Lbl("Kick..."), tk.Command(v.showKick))
-	user.AddCommand(tk.Lbl("Cooldown..."), tk.Command(v.showCooldown))
+	if v.game() {
+		user.AddCommand(tk.Lbl("Kick..."), tk.Command(v.showKick))
+		user.AddCommand(tk.Lbl("Cooldown..."), tk.Command(v.showCooldown))
+	}
 	user.AddCommand(tk.Lbl("Info"), tk.Command(v.showInfo))
 	user.AddCommand(tk.Lbl("Trust..."), tk.Command(v.showTrust))
 	user.AddCommand(tk.Lbl("Untrust"), tk.Command(v.doUntrust))
@@ -257,6 +279,12 @@ func (v *view) refresh() {
 			v.status.Configure(tk.Txt("Not updated: " + err.Error()))
 			return
 		}
+		if v.path == "" && v.use == "" && bans.Use != "" {
+			if v.use = bans.Use; !v.game() {
+				v.app.showView(v.c, "", v.use) // again, without what is only for games
+				return
+			}
+		}
 		v.show(attempts, bans, trusted, players)
 	})
 }
@@ -304,7 +332,9 @@ func (v *view) show(attempts []wire.Attempt, list wire.Bans, trusted []wire.Trus
 		status = v.message
 	}
 	v.status.Configure(tk.Txt(status))
-	v.server.Configure(tk.Txt(serverText(players)))
+	if v.game() {
+		v.server.Configure(tk.Txt(serverText(players)))
+	}
 	v.back.Configure(tk.Txt(strconv.Itoa(len(back)) + " came back"))
 	v.active.Configure(tk.Txt(count(len(bans), "active ban")))
 	v.updated.Configure(tk.Txt("Updated " + time.Now().Format("15:04:05")))
@@ -390,8 +420,10 @@ func (v *view) selected() {
 		showDetails(v.details, d)
 	}
 	v.unban.enable(isBan && !b.Server)
-	v.kick.enable(isOnline)
-	v.cooldown.enable(isOnline)
+	if v.game() {
+		v.kick.enable(isOnline)
+		v.cooldown.enable(isOnline)
+	}
 	v.trust.enable(isAttempt)
 	v.untrust.enable(isTrusted)
 }

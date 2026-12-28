@@ -105,8 +105,8 @@ func TestClientFromConfig(t *testing.T) {
 		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		c, err := clientFromConfig(path)
-		if (err == nil) != (want != "") || (err == nil && c.Host() != want) {
+		c, use, err := clientFromConfig(path)
+		if (err == nil) != (want != "") || (err == nil && (c.Host() != want || use != "game")) {
 			t.Errorf("got %v, want host %q", err, want)
 		}
 	}

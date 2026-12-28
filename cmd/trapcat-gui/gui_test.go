@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -19,8 +20,10 @@ import (
 	"github.com/trapcat-net/trapcat/internal/api"
 	"github.com/trapcat-net/trapcat/internal/back"
 	"github.com/trapcat-net/trapcat/internal/client"
+	"github.com/trapcat-net/trapcat/internal/config"
 	"github.com/trapcat-net/trapcat/internal/console"
 	"github.com/trapcat-net/trapcat/internal/identity"
+	"github.com/trapcat-net/trapcat/internal/setup"
 	"github.com/trapcat-net/trapcat/internal/store"
 	"github.com/trapcat-net/trapcat/internal/wire"
 )
@@ -153,7 +156,7 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 		return err
 	}
 	snap("connect")
-	if err := onTk(func() error { a.showStart(); a.connect(c); return nil }); err != nil {
+	if err := onTk(func() error { a.showStart(); a.connect(c, "", ""); return nil }); err != nil {
 		return err
 	}
 	if err := eventually(func() error {
@@ -318,7 +321,7 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 		return err
 	}
 	if err := eventually(func() error {
-		if c := a.view.credits; c == nil || c.at < 25 {
+		if c := a.view.credits; c == nil || c.at > creditsHeight-60 {
 			return errors.New("the credits do not move")
 		}
 		return nil
@@ -327,7 +330,7 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 	}
 	snap("credits")
 	if err := onTk(func() error {
-		for range 2 * creditsHeight {
+		for range creditsHeight + (len(creditLines())+2)*creditsLine {
 			a.view.credits.step()
 		}
 		a.view.toggleCredits()
@@ -375,6 +378,72 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 		t.recall(-1)
 		if got := t.input.Textvariable(); got != "tccd Spammer 10 spam" {
 			return fmt.Errorf("the Up key shows %q", got)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	return driveSettings(a, c)
+}
+
+// driveSettings changes what Trapcat is used for, and connects to a server
+// that is not for a game.
+func driveSettings(a *app, c *client.Client) error {
+	dir, err := os.MkdirTemp("", "trapcat")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, "config.yaml")
+	if err := setup.Create(path, setup.Options{Use: config.UseGame, DataDir: dir}); err != nil {
+		return err
+	}
+	if err := onTk(func() error {
+		a.showStart()
+		a.connect(c, path, config.UseGame)
+		a.view.showSettings()
+		return nil
+	}); err != nil {
+		return err
+	}
+	snap("settings")
+	if err := setup.SetUse(path, config.UseApp); err != nil {
+		return err
+	}
+	if err := onTk(func() error {
+		_, use, err := clientFromConfig(path)
+		if err != nil || use != config.UseApp {
+			return fmt.Errorf("the config is for %q, %w", use, err)
+		}
+		a.connect(c, path, use)
+		return nil
+	}); err != nil {
+		return err
+	}
+	if err := eventually(func() error {
+		v := a.view
+		if n := len(v.tabs.Tabs()); n != 5 || v.kick != nil || len(v.attempts) == 0 {
+			return fmt.Errorf("%d tabs without a game, %d attempts", n, len(v.attempts))
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	snap("app")
+
+	const token = "0123456789abcdef0123456789abcdef"
+	srv := httptest.NewServer((&api.Server{Store: store.NewMemory(), Token: token, Use: config.UseServer, Log: slog.New(slog.DiscardHandler)}).Handler())
+	defer srv.Close()
+	remote, err := client.New(srv.URL, token)
+	if err != nil {
+		return err
+	}
+	if err := onTk(func() error { a.showStart(); a.connect(remote, "", ""); return nil }); err != nil {
+		return err
+	}
+	if err := eventually(func() error {
+		if v := a.view; v.use != config.UseServer || len(v.tabs.Tabs()) != 5 || !v.noted {
+			return fmt.Errorf("connected to a server for %q with %d tabs", v.use, len(v.tabs.Tabs()))
 		}
 		return nil
 	}); err != nil {

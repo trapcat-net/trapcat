@@ -2,11 +2,18 @@ package main
 
 import (
 	"compress/gzip"
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/trapcat-net/trapcat/internal/iplist"
 )
+
+func init() { listRetries = []time.Duration{0, 0} } // no waiting in tests
 
 // listsConfig serves a small VPN list over TLS and returns a config using it.
 func listsConfig(t *testing.T) string {
@@ -76,5 +83,20 @@ func TestListsWhenVPNCheckOff(t *testing.T) {
 	cfg := testConfig(t, "  vpn_check: false\n")
 	if code, out, _ := trapcat("lists", "--config", cfg); code != 0 || !strings.Contains(out, "vpn_check is off") {
 		t.Fatalf("got %d %q", code, out)
+	}
+}
+
+func TestListsUpdateTriesAgain(t *testing.T) {
+	for fails, want := range map[int]error{0: nil, 2: nil, 3: errors.New("busy")} {
+		tries := 0
+		_, err := fetchList(context.Background(), listFile{fetch: func(context.Context, *http.Client, string) (iplist.Stats, error) {
+			if tries++; tries <= fails {
+				return iplist.Stats{}, errors.New("busy")
+			}
+			return iplist.Stats{}, nil
+		}}, nil, "")
+		if (err == nil) != (want == nil) || tries != min(fails+1, 3) {
+			t.Errorf("%d failures: %v after %d tries", fails, err, tries)
+		}
 	}
 }

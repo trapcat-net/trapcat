@@ -1,0 +1,64 @@
+# Trapcat on Windows
+
+Download `trapcat-setup_build-N_windows.exe` from the
+[latest release](https://github.com/trapcat-net/trapcat/releases/latest) and open it. It installs
+Trapcat, which then runs in the background, and the [admin window](https://github.com/trapcat-net/trapcat/blob/main/docs/gui.md).
+
+![What do you protect?](https://github.com/trapcat-net/trapcat/raw/main/assets/setup.png)
+
+The setup is not signed yet, so Windows may say that the publisher is unknown. You can compare
+the file with `checksums.txt` from the release.
+
+## What do you protect?
+
+| Choice | What you get | What you still have to do |
+|---|---|---|
+| **Game server** | Everything: who is online, kick, cooldown, ban, commands in the game | Turn the script on in the config of the game server. For a server that is not scripted in Pawn, use the [API](https://github.com/trapcat-net/trapcat/blob/main/docs/api.md) |
+| **Website or app** | Bans by account, name and IP, for anything with user accounts | Let it ask Trapcat about each user, with the [API](https://github.com/trapcat-net/trapcat/blob/main/docs/api.md) |
+| **Cloud server** | A [decoy port](https://github.com/trapcat-net/trapcat/blob/main/docs/honeypot.md) that records who scans your server | Nothing. Trapcat **does not block** anybody there on its own yet |
+| **Custom** | You choose the port and each part | |
+
+You can change the choice later in the admin window, under **File → Settings**. It decides what the
+window shows, and not who is flagged or blocked.
+
+## What the setup does
+
+- Puts the program into `C:\Program Files\Trapcat`.
+- Writes the config, with a new token, into `C:\ProgramData\Trapcat`. The bans and the log
+  `trapcat.log` are there too. Only you, administrators and Trapcat itself can read that folder.
+- Adds the Windows service **Trapcat**. It starts with Windows and runs with few rights, as `LocalService`.
+- Adds the scheduled task **Trapcat lists**, which downloads the VPN, datacenter and Tor lists every day.
+- Opens the decoy port in the Windows firewall, if you chose one. No other port is opened.
+
+After you change `config.yaml`, restart the service **Trapcat** in the Windows app *Services*.
+
+If you [read bans from a file](https://github.com/trapcat-net/trapcat/blob/main/docs/server-bans.md) of your game server,
+let `LocalService` read that file: right-click it, then **Properties → Security**.
+
+## Update and uninstall
+
+To update, open the setup of the new build. Your bans and settings stay.
+
+To uninstall, use **Settings → Apps** in Windows. It asks whether to delete your bans and settings too.
+
+## Without questions
+
+```
+trapcat-setup_build-N_windows.exe /S /USE=game /PORT=40000 /SCRIPT="C:\my game server"
+trapcat-setup_build-N_windows.exe /S /USE=server /DECOY=2222
+```
+
+`/USE` is `game`, `app` or `server`. The exit code is 0 if everything worked.
+
+## By hand
+
+The zip file needs no setup. In a terminal that runs as administrator:
+
+```
+trapcat setup --use game --port 40000
+trapcat lists update
+trapcat service install
+```
+
+`trapcat service remove` takes the service away again. Protect `C:\ProgramData\Trapcat` yourself then:
+the config in it holds the token.

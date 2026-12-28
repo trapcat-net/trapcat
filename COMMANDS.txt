@@ -22,10 +22,13 @@ PLAYERS ON YOUR SERVER
 
 
 Type everything below in a terminal on the computer that runs Trapcat.
-Add  --config FILE  if your config is not at /etc/trapcat/config.yaml.
+Add  --config FILE  if your config is not at /etc/trapcat/config.yaml
+(on Windows C:\ProgramData\Trapcat\config.yaml).
 
 
 START AND CHECK
+  trapcat setup --use game          write a first config: game, app or server
+  trapcat service install           on Windows: run Trapcat in the background
   trapcat run                       start Trapcat
   trapcat check-config              check the config for mistakes
   trapcat watch                     alert on Discord when Trapcat stops answering

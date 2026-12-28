@@ -47,6 +47,7 @@ archives:
       - docs/api.md
       - COMMANDS.txt
       - docs/honeypot.md
+      - docs/windows.md
       - docs/server-bans.md
       - CHANGELOG.md
       - configs/trapcat.example.yaml

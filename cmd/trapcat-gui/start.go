@@ -73,27 +73,29 @@ func (a *app) openLocal() {
 }
 
 func (a *app) openConfig(path string) {
-	c, err := clientFromConfig(path)
+	c, use, err := clientFromConfig(path)
 	if err != nil {
 		showError("Cannot connect with this config file.", err)
 		return
 	}
-	a.connect(c)
+	a.connect(c, path, use)
 }
 
-func clientFromConfig(path string) (*client.Client, error) {
+// clientFromConfig also returns what trapcat is used for.
+func clientFromConfig(path string) (*client.Client, string, error) {
 	cfg, err := config.Load(path)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if !cfg.API.Enabled() {
-		return nil, errors.New("the API is turned off. Set api.listen and api.token in the config and restart trapcat")
+		return nil, "", errors.New("the API is turned off. Set api.listen and api.token in the config and restart trapcat")
 	}
 	addr, err := cfg.API.LocalAddr()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return client.New(addr, cfg.API.Token)
+	c, err := client.New(addr, cfg.API.Token)
+	return c, cfg.Use, err
 }
 
 // showConnect asks for the address and token of another server.
@@ -108,7 +110,7 @@ func (a *app) showConnect() {
 			return err
 		}
 		d.close()
-		a.connect(c)
+		a.connect(c, "", "") // the server says what it is used for
 		return nil
 	})
 }

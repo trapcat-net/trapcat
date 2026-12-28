@@ -45,8 +45,9 @@ type Ban struct {
 
 // Bans is the answer to GET /v1/bans.
 type Bans struct {
-	Trial bool  `json:"trial,omitempty"` // trapcat is in trial mode: nobody should be refused
-	Bans  []Ban `json:"bans"`
+	Trial bool   `json:"trial,omitempty"` // trapcat is in trial mode: nobody should be refused
+	Use   string `json:"use,omitempty"`   // what trapcat is used for: game, app or server
+	Bans  []Ban  `json:"bans"`
 }
 
 // BanRequest is the body of POST /v1/bans. Give either IP or AttemptID.

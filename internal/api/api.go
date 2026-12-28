@@ -38,6 +38,7 @@ type Server struct {
 	Services []config.Service // the protected services callers may name
 	Token    string           // bearer token every caller must send; empty refuses everyone
 	Trial    bool             // trapcat only reports, so no caller should refuse anybody
+	Use      string           // what the admin window is for: game, app or server
 	Console  *console.Console // carries out commands; nil turns them off
 	Log      *slog.Logger
 

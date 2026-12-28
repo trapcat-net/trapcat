@@ -6,7 +6,8 @@ ban, kick, trust users and look up appeal codes, and has a terminal for commands
 
 ![The admin window](https://github.com/trapcat-net/trapcat/raw/main/assets/gui.png)
 
-It is a separate download, because servers do not need it. It runs on Windows,
+On Windows, the [setup](https://github.com/trapcat-net/trapcat/blob/main/docs/windows.md) installs it together with Trapcat.
+It is also a separate download, because servers do not need it. It runs on Windows,
 Linux and macOS, and talks to the running agent through the
 [API](https://github.com/trapcat-net/trapcat/blob/main/docs/api.md), so the API
 must be turned on (`api.listen` and `api.token` in the config).
@@ -14,8 +15,8 @@ must be turned on (`api.listen` and `api.token` in the config).
 ## Connect
 
 - **Open Trapcat on This Computer** reads the address and token from the config
-  file. It uses `/etc/trapcat/config.yaml` if it is there, and asks for the
-  file otherwise. `trapcat-gui --config FILE` does the same.
+  file. It uses `/etc/trapcat/config.yaml`, or `C:\ProgramData\Trapcat\config.yaml` on
+  Windows, and asks for the file if it is not there. `trapcat-gui --config FILE` does the same.
 - **Connect to Another Server** asks for the address and token. The token is
   not saved.
 
@@ -103,6 +104,14 @@ Type a command and press Enter. The Up key brings back earlier ones.
 `tchelp` lists all commands. They need the script of Build 15 or newer on your game server, because
 it tells Trapcat who is online and kicks. [COMMANDS.txt](https://github.com/trapcat-net/trapcat/blob/main/COMMANDS.txt)
 explains each one.
+
+## Settings
+
+**File → Settings** says what Trapcat protects: a game server, a website or app with accounts, or
+a cloud server. **Online**, **Kick** and **Cooldown** are only shown for a game server. Who is
+flagged or blocked does not change.
+
+It works for Trapcat on this computer. On another server, run `trapcat setup --use app` there and restart Trapcat.
 
 ## Unsigned program
 

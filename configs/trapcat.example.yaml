@@ -1,6 +1,9 @@
 # Trapcat example configuration.
 # Copy to /etc/trapcat/config.yaml and adjust.
 
+use: game               # what the admin window shows: game, app (website or app with
+                        # accounts) or server (only IPs are known)
+
 protect:
   - name: game-server   # multiplayer game server
     port: 40000

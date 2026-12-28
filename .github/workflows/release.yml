@@ -36,10 +36,17 @@ jobs:
           args: release --clean --skip=publish,validate
         env:
           GORELEASER_CURRENT_TAG: v0.0.${{ env.BUILD }} # internal only, never published
+      - name: Build the setup for Windows
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy nsis
+          SETUP="trapcat-setup_build-${BUILD}_windows.exe"
+          deploy/windows/build.sh "$BUILD" dist/trapcat_windows_amd64*/trapcat.exe dist/trapcat-gui_windows_amd64*/trapcat-gui.exe "dist/$SETUP"
+          (cd dist && sha256sum "$SETUP" >> checksums.txt)
       - name: Publish release
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag \
             --title "Build ${BUILD} · ${CODENAME}" --notes-file "$RUNNER_TEMP/notes.md" \
-            dist/*.tar.gz dist/*.zip dist/checksums.txt
+            dist/*.tar.gz dist/*.zip dist/trapcat-setup_*.exe dist/checksums.txt
         env:
           GH_TOKEN: ${{ github.token }}

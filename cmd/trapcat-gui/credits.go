@@ -31,7 +31,7 @@ func creditLines() []creditLine {
 	}
 }
 
-// credits is the black box behind the logo, where the names move down.
+// credits is the black box behind the logo, where the names move up.
 type credits struct {
 	box  *tk.CanvasWidget
 	done chan struct{}
@@ -48,7 +48,7 @@ func (v *view) toggleCredits() {
 	c := &credits{
 		box:  v.app.page.Canvas(tk.Width(creditsWidth), tk.Height(creditsHeight), tk.Background("black"), tk.Relief("raised"), tk.Borderwidth(3), tk.Highlightthickness(0)),
 		done: make(chan struct{}),
-		at:   20,
+		at:   creditsHeight - 2*creditsLine, // the first name is already there
 	}
 	v.credits = c
 	tk.Place(c.box, tk.Relx(0.5), tk.Rely(0.5), tk.Anchor("center"))
@@ -77,10 +77,11 @@ func (c *credits) close() {
 	tk.Destroy(c.box)
 }
 
-// step moves the names down. Below the box they start again from the top.
+// step moves the names up, as at the end of a film. After the last one they
+// start again from below.
 func (c *credits) step() {
-	if c.at++; c.at > creditsHeight {
-		c.at = -len(creditLines()) * creditsLine
+	if c.at--; c.at < -len(creditLines())*creditsLine {
+		c.at = creditsHeight + creditsLine
 	}
 	c.draw()
 }

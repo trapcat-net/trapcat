@@ -2,6 +2,30 @@
 
 Each release is a numbered build, from Build 1 on. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 17 · Paw
+
+A setup for Windows, and a brighter cat.
+
+### Features
+
+- **Setup for Windows:** installs Trapcat and the admin window, and asks what you protect: a game server, a website or app, a cloud server, or custom. See [docs/windows.md](https://github.com/trapcat-net/trapcat/blob/main/docs/windows.md)
+- **Trapcat runs in the background on Windows** as a service with few rights, also after a restart, and downloads its lists every day
+- `trapcat setup --use game|app|server` writes a first config with a new token, on every system
+- **Settings** in the admin window, under File. For a website, app or cloud server it leaves out Online, Kick and Cooldown
+
+### Changes
+
+- **New icon:** bright green, easy to see on a dark taskbar
+- The names behind the logo now move up, as at the end of a film
+- Softer colors for the admin and the reason in the details. The selected row keeps its red, yellow or purple text
+- On Windows, the config is now looked for in `C:\ProgramData\Trapcat`
+
+### Notes
+
+- For a cloud server, Trapcat only records who scans it. It does not block anybody there on its own yet
+- The setup is not signed, so Windows may say that the publisher is unknown
+- The script for game servers and the database do not change
+
 ## Build 16 · Paw
 
 A new look for the admin window: find everything at a glance.

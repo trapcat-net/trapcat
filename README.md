@@ -28,6 +28,26 @@ Most tools block an **IP address**. A banned user changes IP, turns on a VPN, an
 - **Any service:** multiplayer game platforms and clients, websites, APIs, cloud services, SSH.
 - **Explains itself:** every flag and block comes with its score and reasons.
 
+## Install on Windows
+
+Download `trapcat-setup_build-N_windows.exe` from the [latest release](https://github.com/trapcat-net/trapcat/releases/latest) and choose what you protect. It sets up everything, and Trapcat then runs in the background.
+
+<p align="center"><img src="assets/setup.png" alt="The Trapcat setup asks what you protect: game server, website or app, cloud server, or custom" width="503"></p>
+
+For a cloud server, Trapcat only records who scans it. It does not block anybody there on its own yet. See [docs/windows.md](docs/windows.md).
+
+## Install on Linux
+
+Unpack the archive from the [latest release](https://github.com/trapcat-net/trapcat/releases/latest), then as root:
+
+```bash
+install trapcat /usr/local/bin/
+trapcat setup --use game        # or app, or server
+trapcat lists update
+cp deploy/systemd/trapcat.service deploy/systemd/trapcat-lists.* /etc/systemd/system/
+systemctl enable --now trapcat trapcat-lists.timer
+```
+
 ## Quick start (development)
 
 ```bash
@@ -46,7 +66,9 @@ The example config stores its data in `/var/lib/trapcat/`. For local testing, po
 
 | Command | What it does |
 |---|---|
+| `trapcat setup --use game` | Write a first config for a `game`, `app` or `server`, or change what an existing one is used for |
 | `trapcat run` | Start the agent |
+| `trapcat service install` | On Windows: run the agent in the background |
 | `trapcat check-config` | Validate a config file |
 | `trapcat ban IP [--name NAME] [--client-id ID] [--reason TEXT] [--for 7d]` | Ban a user, forever or for a while |
 | `trapcat unban IP` | Lift a ban |
@@ -66,7 +88,7 @@ The example config stores its data in `/var/lib/trapcat/`. For local testing, po
 | `trapcat watch` | Alert on Discord when the agent stops answering |
 | `trapcat version` | Print the version and build |
 
-Every command takes `--config FILE` (default `/etc/trapcat/config.yaml`). Bans are stored in a local SQLite database at `storage.path`, so they survive restarts, and the running agent sees new bans immediately.
+Every command takes `--config FILE` (default `/etc/trapcat/config.yaml`, on Windows `C:\ProgramData\Trapcat\config.yaml`). Bans are stored in a local SQLite database at `storage.path`, so they survive restarts, and the running agent sees new bans immediately.
 
 ```console
 $ trapcat ban 203.0.113.7 --reason "ban evasion"
@@ -283,6 +305,7 @@ internal/signals/   evidence collectors (ban list, IP lists)
 internal/honeypot/  decoy port (notices and tarpits scanners)
 internal/identity/  name comparison and client ID hashing
 internal/iplist/    fast IP range lists, downloading and loading
+internal/setup/     writes the first config
 internal/score/     risk score and decisions
 internal/store/     ban storage
 internal/enforce/   blocking (log-only, nftables planned)
@@ -293,6 +316,7 @@ internal/watch/     alerts when the agent stops answering
 configs/            example configuration
 plugins/pawn/       include and filterscript for game servers scripted in Pawn
 deploy/systemd/     systemd services and list-update timer
+deploy/windows/     the setup for Windows
 docs/               architecture and design notes
 assets/             logo and wordmark
 ```
@@ -316,6 +340,7 @@ assets/             logo and wordmark
 - [x] Bans made on the game server itself, "banned player is back" with provider and country, trial mode
 - [x] Trapcat commands in the game and in the admin window
 - [x] Admin window with icons, and who is online with one click to kick or ban
+- [x] Setup for Windows that asks what you protect
 - [ ] A Trapcat panel in the game
 - [ ] nftables blocking
 - [ ] TCP/IP fingerprinting
