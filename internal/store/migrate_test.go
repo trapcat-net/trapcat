@@ -114,3 +114,26 @@ func TestMigrateMergesIPv6Bans(t *testing.T) {
 		t.Fatalf("neighbor: %+v %v", b, err)
 	}
 }
+
+// The agent and the firewall are two programs that start together. Two
+// connections stand in for them here.
+func TestOpenTogether(t *testing.T) {
+	for range 10 {
+		path := filepath.Join(t.TempDir(), "trapcat.db")
+		errs := make(chan error)
+		for range 4 {
+			go func() {
+				s, err := OpenSQLite(ctx, path)
+				if err == nil {
+					err = s.Close()
+				}
+				errs <- err
+			}()
+		}
+		for range 4 {
+			if err := <-errs; err != nil {
+				t.Error(err)
+			}
+		}
+	}
+}

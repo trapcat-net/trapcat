@@ -5,6 +5,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime"
+	"strings"
 
 	"github.com/trapcat-net/trapcat/internal/config"
 	"github.com/trapcat-net/trapcat/internal/setup"
@@ -12,6 +14,18 @@ import (
 
 // defaultDecoyPort is used for a server, where the decoy port is all there is.
 const defaultDecoyPort = 2222
+
+// firewallHere returns the firewall of this system.
+func firewallHere() string {
+	switch runtime.GOOS {
+	case "linux":
+		return config.FirewallNFTables
+	case "windows":
+		return config.FirewallWindows
+	default:
+		return config.FirewallNone
+	}
+}
 
 // cmdSetup writes a config for what trapcat is used for, or changes that in
 // a config that exists.
@@ -24,6 +38,8 @@ func cmdSetup(e env, args []string) error {
 	fs.IntVar(&o.DecoyPort, "decoy-port", -1, "record who connects to this unused port; 0 is off (default 2222 for server, otherwise off)")
 	noLists := fs.Bool("no-lists", false, "do not check VPN, datacenter and Tor lists")
 	fs.BoolVar(&o.Trial, "trial", false, "only report whom trapcat would block")
+	block := fs.Bool("firewall", false, "a ban blocks the IP on the whole computer (default for server, on Linux and Windows)")
+	never := fs.String("never-block", "", "your own IP, which the firewall never blocks; several with commas")
 	fs.StringVar(&o.DataDir, "data", config.DataDir, "folder for the database and the lists")
 	fs.Usage = usageOf(e, fs, "Usage: trapcat setup --use game|app|server [--port PORT] [--config FILE]",
 		"Writes a config file. If there is one already, only what it is used for changes.")
@@ -41,6 +57,20 @@ func cmdSetup(e env, args []string) error {
 		if o.Use == config.UseServer {
 			o.DecoyPort = defaultDecoyPort
 		}
+	}
+
+	for ip := range strings.SplitSeq(*never, ",") {
+		if ip = strings.TrimSpace(ip); ip != "" {
+			o.NeverBlock = append(o.NeverBlock, ip)
+		}
+	}
+	asked := false
+	fs.Visit(func(f *flag.Flag) { asked = asked || f.Name == "firewall" })
+	if kind := firewallHere(); *block || (!asked && o.Use == config.UseServer) {
+		if kind == config.FirewallNone && asked {
+			return errors.New("--firewall works only on Linux and Windows")
+		}
+		o.Firewall = kind
 	}
 
 	err = setup.Create(*path, o)
@@ -62,11 +92,17 @@ func cmdSetup(e env, args []string) error {
 	fmt.Fprintln(e.stdout, "written:", *path, "(it holds the API token, so do not share it)")
 	switch o.Use {
 	case config.UseGame:
-		fmt.Fprintln(e.stdout, "Next, for a game server scripted in Pawn: trapcat install-script DIR")
+		fmt.Fprintln(e.stdout, "Next, for a game server scripted in Pawn or Lua: trapcat install-script DIR")
 	case config.UseApp:
 		fmt.Fprintln(e.stdout, "Next, let your website or app ask Trapcat about each user: docs/api.md")
 	case config.UseServer:
-		fmt.Fprintln(e.stdout, "Trapcat records who scans the decoy port. It does not block anybody on its own yet.")
+		fmt.Fprintln(e.stdout, "Trapcat records who connects to the decoy port, and you decide whom to ban.")
+	}
+	if o.Firewall != "" && o.Firewall != config.FirewallNone {
+		fmt.Fprintln(e.stdout, "A ban blocks the IP on the whole computer while `trapcat firewall` runs.")
+		if len(o.NeverBlock) == 0 {
+			fmt.Fprintln(e.stdout, "Put your own IP under actions: never_block: in the config, so that you never lock yourself out.")
+		}
 	}
 	return nil
 }

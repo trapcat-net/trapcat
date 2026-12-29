@@ -58,7 +58,7 @@ func (s *Server) simpleCommand(w http.ResponseWriter, r *http.Request, form url.
 		return
 	}
 	text, _ := s.Console.RunInGame(r.Context(), form.Get("session"), id, serial, form.Get("admin") == "1", line)
-	s.writeText(w, http.StatusOK, forGame(text))
+	s.writeText(w, http.StatusOK, chatText(form, text))
 }
 
 // simplePanel opens the panel of an admin in the game, or goes on after an
@@ -128,7 +128,7 @@ func (s *Server) simpleSync(w http.ResponseWriter, r *http.Request, form url.Val
 	session, kicks := s.Console.Sync(svc.Name, form.Get("session"), joined, left)
 	out := session
 	for _, k := range kicks {
-		out += fmt.Sprintf("\n%d %d %s", k.ID, k.Serial, firstLine(forGame(k.Message)))
+		out += fmt.Sprintf("\n%d %d %s", k.ID, k.Serial, firstLine(chatText(form, k.Message)))
 	}
 	s.writeText(w, http.StatusOK, out)
 }
@@ -141,7 +141,33 @@ func firstLine(s string) string {
 // forGame wraps text for a chat, in the code page that older games use.
 func forGame(text string) string { return wrapForGame(text, chatLine) }
 
+// chatText does the same, and leaves the letters as they are for a game that
+// asks for utf8=1.
+func chatText(form url.Values, text string) string {
+	if form.Get("utf8") != "1" {
+		return forGame(text)
+	}
+	if text = wrap(text, chatLine); len(text) > chatMessage {
+		text = strings.ToValidUTF8(text[:chatMessage-4], "") + "\n..."
+	}
+	return text
+}
+
 func wrapForGame(text string, width int) string {
+	// Braces change the color in some games.
+	text = strings.NewReplacer("{", "(", "}", ")").Replace(wrap(text, width))
+	out, err := encoding.ReplaceUnsupported(charmap.Windows1252.NewEncoder()).String(text)
+	if err != nil {
+		return "The answer cannot be shown in the game."
+	}
+	out = strings.ReplaceAll(out, "\x1a", "?")
+	if len(out) > chatMessage {
+		out = out[:chatMessage-4] + "\n..."
+	}
+	return out
+}
+
+func wrap(text string, width int) string {
 	lines := []string{}
 	for line := range strings.Lines(text) {
 		line = strings.TrimRight(line, "\n")
@@ -156,15 +182,5 @@ func wrapForGame(text string, width int) string {
 		}
 		lines = append(lines, line)
 	}
-	// Braces change the color in some games.
-	text = strings.NewReplacer("{", "(", "}", ")").Replace(strings.Join(lines, "\n"))
-	out, err := encoding.ReplaceUnsupported(charmap.Windows1252.NewEncoder()).String(text)
-	if err != nil {
-		return "The answer cannot be shown in the game."
-	}
-	out = strings.ReplaceAll(out, "\x1a", "?")
-	if len(out) > chatMessage {
-		out = out[:chatMessage-4] + "\n..."
-	}
-	return out
+	return strings.Join(lines, "\n")
 }

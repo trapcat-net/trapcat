@@ -49,6 +49,9 @@ func TestValidateErrors(t *testing.T) {
 		"discord not https":  "protect:\n  - {name: a, port: 40000, protocol: udp}\nactions: {notify: {discord_webhook: 'http://discord.com/api/webhooks/1/secret'}}\n",
 		"discord other host": "protect:\n  - {name: a, port: 40000, protocol: udp}\nactions: {notify: {discord_webhook: 'https://evil.example/api/webhooks/1/secret'}}\n",
 		"bad retention":      "protect:\n  - {name: a, port: 40000, protocol: udp}\nstorage: {keep_attempts_days: -1}\n",
+		"bad never_block":    "protect:\n  - {name: a, port: 40000, protocol: udp}\nactions: {never_block: [home]}\n",
+		"block_hours alone":  "protect:\n  - {name: a, port: 40000, protocol: udp}\nhoneypot: {listen: '0.0.0.0:2222', block_hours: 24}\n",
+		"block too long":     "protect:\n  - {name: a, port: 40000, protocol: udp}\nactions: {firewall: nftables}\nhoneypot: {listen: '0.0.0.0:2222', block_hours: 200}\n",
 		"bad firewall":       "protect:\n  - {name: a, port: 40000, protocol: udp}\nactions: {firewall: iptables}\n",
 	}
 	for name, body := range cases {

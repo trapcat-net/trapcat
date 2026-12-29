@@ -1,17 +1,19 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
 	"net/netip"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/trapcat-net/trapcat/internal/config"
-	"github.com/trapcat-net/trapcat/internal/enforce"
 	"github.com/trapcat-net/trapcat/internal/event"
+	"github.com/trapcat-net/trapcat/internal/firewall"
 	"github.com/trapcat-net/trapcat/internal/score"
 	"github.com/trapcat-net/trapcat/internal/signals"
 	"github.com/trapcat-net/trapcat/internal/store"
@@ -35,13 +37,11 @@ func (f fixed) Collect(context.Context, event.Event) ([]signals.Signal, error) {
 
 type recorder struct{ blocks, notes int }
 
-func (r *recorder) Name() string { return "recorder" }
-func (r *recorder) Block(context.Context, event.Event, score.Decision) error {
-	r.blocks++
-	return nil
-}
-func (r *recorder) Notify(context.Context, event.Event, score.Decision) error {
+func (r *recorder) Notify(_ context.Context, _ event.Event, d score.Decision) error {
 	r.notes++
+	if d.Action == score.Block {
+		r.blocks++
+	}
 	return nil
 }
 
@@ -63,7 +63,7 @@ func newTestAgent(t *testing.T, extra ...signals.Collector) (*Agent, *recorder) 
 	}
 	t.Cleanup(func() { _ = a.Close() })
 	r := &recorder{}
-	a.Enforcer, a.Notifier = r, r
+	a.Notifier = r
 	a.Collectors = append(a.Collectors, extra...)
 	if err := a.Store.AddBan(ctx, store.Ban{IP: banned, Reason: "test"}); err != nil {
 		t.Fatal(err)
@@ -154,11 +154,29 @@ func TestInvalidEventIsRejected(t *testing.T) {
 	}
 }
 
-func TestNewFailsForUnavailableFirewall(t *testing.T) {
+func TestFirewallThatDoesNotRun(t *testing.T) {
 	cfg := testConfig(t)
-	cfg.Actions.Firewall = "nftables"
-	if _, err := New(ctx, cfg, slog.New(slog.DiscardHandler)); !errors.Is(err, enforce.ErrNotAvailable) {
-		t.Fatalf("want ErrNotAvailable, got %v", err)
+	cfg.Actions.Firewall = config.FirewallNFTables
+	var log bytes.Buffer
+	a, err := New(ctx, cfg, slog.New(slog.NewTextHandler(&log, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if f := a.firewall(); f.Problem != "trapcat firewall is not running" {
+		t.Fatalf("got %+v", f)
+	}
+	c, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancel()
+	a.watchFirewall(c, 10*time.Millisecond)
+	if n := strings.Count(log.String(), "banned IPs are not blocked on the firewall"); n != 1 {
+		t.Fatalf("logged %d times, want once:\n%s", n, log.String())
+	}
+	if err := firewall.WriteState(a.FirewallState, firewall.State{At: time.Now(), Blocked: 3}); err != nil {
+		t.Fatal(err)
+	}
+	if f := a.firewall(); f.Problem != "" || f.Blocked != 3 {
+		t.Fatalf("got %+v", f)
 	}
 }
 

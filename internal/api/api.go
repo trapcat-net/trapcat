@@ -35,11 +35,12 @@ type Judge interface {
 type Server struct {
 	Judge    Judge
 	Store    Store
-	Services []config.Service // the protected services callers may name
-	Token    string           // bearer token every caller must send; empty refuses everyone
-	Trial    bool             // trapcat only reports, so no caller should refuse anybody
-	Use      string           // what the admin window is for: game, app or server
-	Console  *console.Console // carries out commands; nil turns them off
+	Services []config.Service      // the protected services callers may name
+	Token    string                // bearer token every caller must send; empty refuses everyone
+	Trial    bool                  // trapcat only reports, so no caller should refuse anybody
+	Use      string                // what the admin window is for: game, app or server
+	Firewall func() *wire.Firewall // how the firewall is going; nil if it is not used
+	Console  *console.Console      // carries out commands; nil turns them off
 	Log      *slog.Logger
 
 	list banList // for the simple API
@@ -63,9 +64,9 @@ func (s *Server) Handler() http.Handler {
 	if s.Console != nil {
 		mux.HandleFunc("GET /v1/players", s.auth(s.players))
 		mux.HandleFunc("POST /v1/commands", s.auth(s.command))
-		mux.HandleFunc("POST /v1/simple/command", s.simple(s.simpleCommand, "session", "player", "serial", "admin", "command"))
+		mux.HandleFunc("POST /v1/simple/command", s.simple(s.simpleCommand, "session", "player", "serial", "admin", "command", "utf8"))
 		mux.HandleFunc("POST /v1/simple/panel", s.simple(s.simplePanel, "session", "player", "serial", "admin", "dialog", "button", "row", "input"))
-		mux.HandleFunc("POST /v1/simple/sync", s.simple(s.simpleSync, "service", "session", "players"))
+		mux.HandleFunc("POST /v1/simple/sync", s.simple(s.simpleSync, "service", "session", "players", "utf8"))
 	}
 	return mux
 }

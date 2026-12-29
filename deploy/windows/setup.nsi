@@ -1,5 +1,5 @@
 ; Setup for Windows. Built by build.sh, tested by test.ps1.
-; Without questions: setup.exe /S [/USE=game|app|server] [/PORT=40000] [/DECOY=2222] [/SCRIPT=game server folder] [/D=folder]
+; Without questions: setup.exe /S [/USE=game|app|server] [/PORT=40000] [/DECOY=2222] [/FIREWALL=0|1] [/NEVER=your own IP] [/SCRIPT=game server folder] [/D=folder]
 Unicode true
 SetCompressor /SOLID lzma
 !include MUI2.nsh
@@ -34,6 +34,8 @@ Var Protocol
 Var Decoy     ; port, 0 is off
 Var Lists     ; 1 or 0
 Var Trial     ; 1 or 0
+Var Firewall  ; 1: a ban blocks the IP in the Windows firewall
+Var Never     ; the admin's own IP, may be empty
 Var Script    ; folder of a game server, may be empty
 Var Existing  ; 1 if there is a config already
 Var Failed    ; what did not work
@@ -50,6 +52,8 @@ Var ListsCheck
 Var TrialCheck
 Var ScriptBox
 Var GameCheck
+Var FirewallCheck
+Var NeverBox
 
 !define MUI_ICON "..\..\cmd\trapcat-gui\trapcat.ico"
 !define MUI_UNICON "..\..\cmd\trapcat-gui\trapcat.ico"
@@ -131,6 +135,16 @@ Function .onInit
     ${GetWord} $1 $Decoy
   ${EndIf}
   ClearErrors
+  ${GetOptions} $0 "/FIREWALL=" $1
+  ${IfNot} ${Errors}
+    ${GetWord} $1 $Firewall
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $0 "/NEVER=" $1
+  ${IfNot} ${Errors}
+    ${GetWord} $1 $Never
+  ${EndIf}
+  ClearErrors
   ${GetOptions} $0 "/SCRIPT=" $1
   ${IfNot} ${Errors}
     StrCpy $Script $1
@@ -146,6 +160,7 @@ FunctionEnd
 Function UsualParts
   StrCpy $Decoy 0
   StrCpy $Protocol tcp
+  StrCpy $Firewall 0
   ${If} $Use == game
     StrCpy $Port 40000
     StrCpy $Protocol udp
@@ -154,6 +169,7 @@ Function UsualParts
   ${Else}
     StrCpy $Port 22
     StrCpy $Decoy 2222
+    StrCpy $Firewall 1
   ${EndIf}
 FunctionEnd
 
@@ -175,7 +191,7 @@ Function UsePage
   CreateFont $9 "$(^Font)" "$(^FontSize)" 700
   !insertmacro Choice $Radio1 0 "&Game server" "Everything: who is online, kick, cooldown, ban, and commands in the game."
   !insertmacro Choice $Radio2 32 "&Website or app" "For anything with user accounts. It asks Trapcat about each user, which takes a little programming."
-  !insertmacro Choice $Radio3 64 "&Cloud server" "Records who scans your server. It knows only IPs and does not block anybody on its own yet."
+  !insertmacro Choice $Radio3 64 "&Cloud server" "Shows who scans your server, and a ban blocks the IP on the whole server. It knows only IPs."
   !insertmacro Choice $Radio4 96 "C&ustom" "Choose each part yourself."
   ${If} $Existing = 1
     ${NSD_CreateLabel} 0 126u 100% 14u "Trapcat was here before. Your bans and other settings are kept."
@@ -235,6 +251,8 @@ Function PartsPage
   StrCpy $TrialCheck 0
   StrCpy $ScriptBox 0
   StrCpy $GameCheck 0
+  StrCpy $FirewallCheck 0
+  StrCpy $NeverBox 0
 
   ${If} $Custom = 1
     ${NSD_CreateLabel} 0 2u 90u 10u "Port you protect:"
@@ -266,15 +284,21 @@ Function PartsPage
     ${EndIf}
     ${NSD_CreateNumber} 145u 53u 40u 12u $1
     Pop $DecoyBox
-    ${NSD_CreateLabel} 12u 67u 95% 18u "A port that nothing real uses. Setup opens it in the Windows firewall."
+    ${NSD_CreateLabel} 12u 66u 95% 10u "A port that nothing real uses. Setup opens it in the Windows firewall."
     Pop $0
-    StrCpy $2 90
+    StrCpy $3 80
+    Call FirewallParts
+    StrCpy $2 112
   ${ElseIf} $Use == server
     ${NSD_CreateLabel} 0 2u 90u 10u "Decoy port:"
     Pop $0
     ${NSD_CreateNumber} 95u 0 40u 12u $Decoy
     Pop $DecoyBox
-    ${NSD_CreateLabel} 0 20u 100% 50u "Nobody has a reason to connect to this port, so whoever does is most likely scanning your server. Trapcat lists them in the admin window and wastes their time.$\r$\n$\r$\nUse a port that nothing real on this computer uses. Setup opens it in the Windows firewall."
+    ${NSD_CreateLabel} 0 18u 100% 36u "Whoever connects to this port is most likely scanning your server. Trapcat lists them in the admin window and wastes their time. Use a port that nothing real on this computer uses. Setup opens it in the Windows firewall."
+    Pop $0
+    StrCpy $3 60
+    Call FirewallParts
+    ${NSD_CreateLabel} 12u 90u 95% 20u "Write your own IP here if you reach this computer over the internet, so that you never lock yourself out. You find it on a page such as ifconfig.me."
     Pop $0
     StrCpy $2 0
   ${Else}
@@ -290,7 +314,7 @@ Function PartsPage
     Pop $0
     StrCpy $2 22
     ${If} $Use == game
-      ${NSD_CreateLabel} 0 22u 100% 18u "Folder of your game server, if it is scripted in Pawn and on this computer. Setup copies the ready-made Trapcat script into it. Leave it empty if you are not sure."
+      ${NSD_CreateLabel} 0 22u 100% 18u "Folder of your game server, if it is on this computer and scripted in Pawn or Lua. Setup copies the ready-made Trapcat script into it. Leave it empty if you are not sure."
       Pop $0
       ${NSD_CreateDirRequest} 0 43u 230u 12u $Script
       Pop $ScriptBox
@@ -311,6 +335,21 @@ Function PartsPage
     Pop $0
   ${EndIf}
   nsDialogs::Show
+FunctionEnd
+
+; FirewallParts asks about the firewall, $3 units from the top.
+Function FirewallParts
+  ${NSD_CreateCheckbox} 0 $3u 100% 10u "A &ban blocks the IP on this whole computer, in the Windows firewall"
+  Pop $FirewallCheck
+  ${If} $Firewall = 1
+    ${NSD_Check} $FirewallCheck
+  ${EndIf}
+  IntOp $3 $3 + 14
+  ${NSD_CreateLabel} 12u $3u 120u 10u "Never block this IP (your own):"
+  Pop $0
+  IntOp $3 $3 - 1
+  ${NSD_CreateText} 135u $3u 110u 12u $Never
+  Pop $NeverBox
 FunctionEnd
 
 Function BrowseScript
@@ -347,6 +386,16 @@ Function PartsPageLeave
   ${If} $TrialCheck <> 0
     ${NSD_GetState} $TrialCheck $Trial
   ${EndIf}
+  ${If} $FirewallCheck <> 0
+    ${NSD_GetState} $FirewallCheck $Firewall
+    ${NSD_GetText} $NeverBox $Never
+    ${WordReplace} $Never " " "" "+" $Never
+    ${StrFilter} $Never "1" ".:/,abcdefABCDEF" "" $1 ; only what an IP is made of
+    ${If} $1 != $Never
+      MessageBox MB_ICONEXCLAMATION "This is not an IP address. An example: 203.0.113.7"
+      Abort
+    ${EndIf}
+  ${EndIf}
   ${If} $GameCheck <> 0
     ${NSD_GetState} $GameCheck $0
     StrCpy $Use app
@@ -376,7 +425,8 @@ Function PartsPageLeave
     ${If} $Script != ""
     ${AndIfNot} ${FileExists} "$Script\filterscripts\*.*"
     ${AndIfNot} ${FileExists} "$Script\scriptfiles\*.*"
-      MessageBox MB_ICONEXCLAMATION "This is not the folder of a game server scripted in Pawn: it has no filterscripts folder. Pick another one, or leave it empty."
+    ${AndIfNot} ${FileExists} "$Script\resources\*.*"
+      MessageBox MB_ICONEXCLAMATION "This is not the folder of a game server scripted in Pawn or Lua: it has no filterscripts and no resources folder. Pick another one, or leave it empty."
       Abort
     ${EndIf}
   ${EndIf}
@@ -464,6 +514,14 @@ Section
     ${If} $Trial = 1
       StrCpy $2 "$2 --trial"
     ${EndIf}
+    ${If} $Firewall = 1
+      StrCpy $2 "$2 --firewall"
+      ${If} $Never != ""
+        StrCpy $2 '$2 --never-block "$Never"'
+      ${EndIf}
+    ${Else}
+      StrCpy $2 "$2 --firewall=false"
+    ${EndIf}
   ${EndIf}
   !insertmacro Do "Writing the settings" '"$INSTDIR\trapcat.exe" setup --use $Use $2'
   ${If} $Existing <> 1
@@ -496,6 +554,9 @@ Function FinishPre
   ${EndIf}
   ${If} $Use == game
     ${If} $Script != ""
+    ${AndIf} ${FileExists} "$Script\resources\*.*"
+      StrCpy $Failed "$Failed$\r$\n$\r$\nNext: turn the script on. Add this line to server.cfg: exec trapcat.cfg$\r$\nThen restart the game server."
+    ${ElseIf} $Script != ""
       StrCpy $Failed "$Failed$\r$\n$\r$\nNext: turn the script on. In server.cfg, add trapcat to the line that starts with filterscripts. In config.json, add filterscripts/trapcat to side_scripts. Then restart the game server."
     ${Else}
       StrCpy $Failed "$Failed$\r$\n$\r$\nNext: connect your game server. See github.com/trapcat-net/trapcat, under Connect your service."
@@ -503,7 +564,7 @@ Function FinishPre
   ${ElseIf} $Use == app
     StrCpy $Failed "$Failed$\r$\n$\r$\nNext: let your website or app ask Trapcat about each user. See github.com/trapcat-net/trapcat, under Connect your service."
   ${Else}
-    StrCpy $Failed "$Failed$\r$\n$\r$\nWho connects to the decoy port appears in the admin window."
+    StrCpy $Failed "$Failed$\r$\n$\r$\nWho connects to the decoy port appears in the admin window, where you can ban them."
   ${EndIf}
 FunctionEnd
 

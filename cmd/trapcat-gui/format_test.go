@@ -42,6 +42,18 @@ func TestBack(t *testing.T) {
 	}
 }
 
+func TestFirewallText(t *testing.T) {
+	for want, got := range map[string]string{
+		"Firewall blocks 1 IP":   firewallText(wire.Firewall{Blocked: 1}, false),
+		"Firewall NOT WORKING":   firewallText(wire.Firewall{Problem: "it is stopped"}, true),
+		"Firewall waits (trial)": firewallText(wire.Firewall{}, true),
+	} {
+		if got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}
+
 func TestStatusText(t *testing.T) {
 	for _, tt := range []struct {
 		trial      bool

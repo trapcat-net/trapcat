@@ -206,7 +206,7 @@ func (s *Server) writeText(w http.ResponseWriter, status int, text string) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
-	if _, err := io.WriteString(w, text+"\n"); err != nil {
+	if _, err := io.WriteString(w, text+"\n"); err != nil { //nolint:gosec // G705: plain text, which no browser runs
 		s.Log.Debug("api: could not send response", "err", err)
 	}
 }

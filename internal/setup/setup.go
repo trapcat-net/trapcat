@@ -27,6 +27,9 @@ type Options struct {
 	Lists     bool   // check VPN, datacenter and Tor lists
 	Trial     bool   // only report
 	DataDir   string // for the database and the lists
+
+	Firewall   string   // config.FirewallNone if empty
+	NeverBlock []string // IPs that the firewall never blocks
 }
 
 // services are what is usually protected.
@@ -113,6 +116,14 @@ func render(o Options, svc config.Service, api int, token string) string {
 	line("")
 	line("actions:")
 	line("  trial: %t          # true: only report whom trapcat would block, and let everybody in", o.Trial)
+	if o.Firewall != "" && o.Firewall != config.FirewallNone {
+		line("  firewall: %s  # a ban blocks the IP on the whole computer; none turns it off", o.Firewall)
+		quoted := make([]string, len(o.NeverBlock))
+		for i, ip := range o.NeverBlock {
+			quoted[i] = quote(ip)
+		}
+		line("  never_block: [%s]  # put your own IP here, so that you never lock yourself out", strings.Join(quoted, ", "))
+	}
 	line("")
 	line("storage:")
 	line("  path: %s", quote(filepath.Join(o.DataDir, "trapcat.db")))
@@ -126,6 +137,9 @@ func render(o Options, svc config.Service, api int, token string) string {
 		line("# Decoy port: whoever connects is recorded, and counts as suspicious.")
 		line("honeypot:")
 		line("  listen: \"0.0.0.0:%d\"", o.DecoyPort)
+		if o.Firewall != "" && o.Firewall != config.FirewallNone {
+			line("  block_hours: 0     # for example 24: also block whoever connects for that long")
+		}
 	}
 	return b.String()
 }

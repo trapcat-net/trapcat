@@ -16,14 +16,33 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/trapcat-net/trapcat/internal/config"
+	"github.com/trapcat-net/trapcat/internal/firewall"
 )
 
 const (
-	serviceName = "Trapcat"
-	// serviceUser may do very little on the computer.
-	serviceUser = `NT AUTHORITY\LocalService`
 	serviceWait = 20 * time.Second
 	maxLogSize  = 5 << 20
+)
+
+// A background is a service of trapcat.
+type background struct {
+	name, about string
+	user        string // empty is Windows itself
+	command     string
+	log         string
+}
+
+var (
+	// agentService talks to the network, so it may do very little on the computer.
+	agentService = background{
+		name: "Trapcat", about: "Stops banned users from coming back.",
+		user: `NT AUTHORITY\LocalService`, command: "run", log: agentLog,
+	}
+	// firewallService only reads the ban list. Changing the firewall needs the rights of Windows.
+	firewallService = background{
+		name: "Trapcat Firewall", about: "Blocks IPs that are banned in Trapcat on the whole computer.",
+		command: "firewall", log: firewallLog,
+	}
 )
 
 // asService reports whether Windows started this program as a service.
@@ -34,12 +53,12 @@ func asService() bool {
 
 // runService runs the agent until Windows stops the service. A service has
 // no window, so the log goes to a file.
-func runService(e env, run func(context.Context, env) error) error {
-	log := &logFile{path: filepath.Join(config.DataDir, "trapcat.log")}
+func runService(e env, logName string, run func(context.Context, env) error) error {
+	log := &logFile{path: filepath.Join(config.DataDir, logName)}
 	defer log.Close()
 	e.stdout, e.stderr, e.log = log, log, slog.New(slog.NewTextHandler(log, nil))
 	h := &service{e: e, run: run}
-	if err := svc.Run(serviceName, h); err != nil {
+	if err := svc.Run(agentService.name, h); err != nil {
 		return err
 	}
 	return h.err
@@ -140,19 +159,38 @@ func cmdService(e env, args []string) error {
 	defer m.Disconnect() //nolint:errcheck // nothing to do about it
 	switch pos[0] {
 	case "install":
-		if _, err := config.Load(*path); err != nil {
+		cfg, err := config.Load(*path)
+		if err != nil {
 			return err
 		}
-		if err := installService(m, *path); err != nil {
+		all := []background{agentService}
+		if kind := cfg.Actions.Firewall; kind != config.FirewallNone {
+			if _, err := firewall.New(kind); err != nil {
+				return err
+			}
+			all = append(all, firewallService)
+		} else if err := removeFirewall(m); err != nil {
 			return err
 		}
-		fmt.Fprintln(e.stdout, "Trapcat runs in the background now. Its log is", filepath.Join(config.DataDir, "trapcat.log"))
+		for _, b := range all {
+			if err := installService(m, b, *path); err != nil {
+				return err
+			}
+		}
+		time.Sleep(3 * time.Second) // a wrong setting ends it at once
+		for _, b := range all {
+			if err := withService(m, b, running); err != nil {
+				return fmt.Errorf("%s stopped again; the reason is in %s: %w", b.name, filepath.Join(config.DataDir, b.log), err)
+			}
+		}
+		fmt.Fprintln(e.stdout, "Trapcat runs in the background now. Its log is", filepath.Join(config.DataDir, agentLog))
+		if len(all) > 1 {
+			fmt.Fprintln(e.stdout, "Banned IPs are blocked in the Windows firewall. To see them: trapcat firewall --show")
+		}
 	case "stop":
-		return withService(m, stopService)
+		return errors.Join(withService(m, firewallService, stopService), withService(m, agentService, stopService))
 	case "remove":
-		return withService(m, func(s *mgr.Service) error {
-			return errors.Join(stopService(s), s.Delete())
-		})
+		return errors.Join(removeFirewall(m), withService(m, agentService, removeService))
 	default:
 		fs.Usage()
 		return errUsage
@@ -160,9 +198,31 @@ func cmdService(e env, args []string) error {
 	return nil
 }
 
+func removeService(s *mgr.Service) error { return errors.Join(stopService(s), s.Delete()) }
+
+// removeFirewall removes the service and what it may have left in the firewall.
+func removeFirewall(m *mgr.Mgr) error {
+	return withService(m, firewallService, func(s *mgr.Service) error {
+		err := removeService(s)
+		if fw, fwErr := firewall.New(config.FirewallWindows); fwErr == nil {
+			err = errors.Join(err, fw.Clear(context.Background()))
+		}
+		return err
+	})
+}
+
+// running returns an error if the service does not run.
+func running(s *mgr.Service) error {
+	st, err := s.Query()
+	if err == nil && st.State != svc.Running {
+		err = errors.New("it does not run")
+	}
+	return err
+}
+
 // withService runs do, unless there is no service.
-func withService(m *mgr.Mgr, do func(*mgr.Service) error) error {
-	s, err := m.OpenService(serviceName)
+func withService(m *mgr.Mgr, b background, do func(*mgr.Service) error) error {
+	s, err := m.OpenService(b.name)
 	if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
 		return nil
 	} else if err != nil {
@@ -173,7 +233,7 @@ func withService(m *mgr.Mgr, do func(*mgr.Service) error) error {
 }
 
 // installService creates or updates the service and starts it.
-func installService(m *mgr.Mgr, path string) error {
+func installService(m *mgr.Mgr, b background, path string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -181,13 +241,13 @@ func installService(m *mgr.Mgr, path string) error {
 	if path, err = filepath.Abs(path); err != nil {
 		return err
 	}
-	args := []string{"run", "--config", path}
-	s, err := m.OpenService(serviceName)
+	args := []string{b.command, "--config", path}
+	s, err := m.OpenService(b.name)
 	switch {
 	case errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST):
-		s, err = m.CreateService(serviceName, exe, mgr.Config{
-			StartType: mgr.StartAutomatic, ServiceStartName: serviceUser,
-			DisplayName: "Trapcat", Description: "Stops banned users from coming back.",
+		s, err = m.CreateService(b.name, exe, mgr.Config{
+			StartType: mgr.StartAutomatic, ServiceStartName: b.user,
+			DisplayName: b.name, Description: b.about,
 		}, args...)
 		if err != nil {
 			return err
@@ -208,14 +268,7 @@ func installService(m *mgr.Mgr, path string) error {
 	if err := s.SetRecoveryActionsOnNonCrashFailures(true); err != nil {
 		return err
 	}
-	if err := s.Start(); err != nil {
-		return err
-	}
-	time.Sleep(3 * time.Second) // a wrong setting ends it at once
-	if st, err := s.Query(); err != nil || st.State != svc.Running {
-		return errors.Join(err, fmt.Errorf("trapcat stopped again; the reason is in %s", filepath.Join(config.DataDir, "trapcat.log")))
-	}
-	return nil
+	return s.Start()
 }
 
 func updateService(s *mgr.Service, exe string, args []string) error {

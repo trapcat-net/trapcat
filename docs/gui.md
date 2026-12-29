@@ -35,6 +35,9 @@ Then connect to `127.0.0.1:8787`.
 - **Columns:** drag the line between two titles. Trapcat remembers the widths. To undo it, right-click the
   titles and choose **Reset Columns**.
 - Hold the mouse over **Connected** at the bottom left to see the address of the server.
+- If bans also [block on the firewall](https://github.com/trapcat-net/trapcat/blob/main/docs/firewall.md), the line at the
+  bottom shows how many IPs it blocks. **Firewall NOT WORKING** means that bans do not block there; `trapcat firewall --show`
+  on the server says why.
 
 ## Came Back
 

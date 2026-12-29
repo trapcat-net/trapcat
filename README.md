@@ -34,7 +34,7 @@ Download `trapcat-setup_build-N_windows.exe` from the [latest release](https://g
 
 <p align="center"><img src="assets/setup.png" alt="The Trapcat setup asks what you protect: game server, website or app, cloud server, or custom" width="503"></p>
 
-For a cloud server, Trapcat only records who scans it. It does not block anybody there on its own yet. See [docs/windows.md](docs/windows.md).
+On a cloud server, a ban blocks the IP on the [whole server](#blocking-on-the-firewall). See [docs/windows.md](docs/windows.md).
 
 ## Install on Linux
 
@@ -46,6 +46,13 @@ trapcat setup --use game        # or app, or server
 trapcat lists update
 cp deploy/systemd/trapcat.service deploy/systemd/trapcat-lists.* /etc/systemd/system/
 systemctl enable --now trapcat trapcat-lists.timer
+```
+
+For `--use server`, also let bans [block on the firewall](#blocking-on-the-firewall):
+
+```bash
+cp deploy/systemd/trapcat-firewall.service /etc/systemd/system/
+systemctl enable --now trapcat-firewall
 ```
 
 ## Quick start (development)
@@ -130,9 +137,9 @@ You see it in the admin window, on Discord, with `trapcat back` and in the log. 
 
 ## Commands in the game
 
-With the [script for game servers](plugins/pawn/), admins can act without leaving the game. The same commands work without the slash in the **Terminal** tab of the admin window, and on the server as `trapcat tcban ...`.
+With the script for game servers in [Pawn](plugins/pawn/) or [Lua](plugins/lua/), admins can act without leaving the game. The same commands work without the slash in the **Terminal** tab of the admin window, and on the server as `trapcat tcban ...`.
 
-**`/tc` opens a panel:** who is online, who came back, and all bans. Pick a player to kick or ban them with a few clicks. Or type a command:
+**`/tc` opens a panel** (Pawn only for now): who is online, who came back, and all bans. Pick a player to kick or ban them with a few clicks. Or type a command:
 
 | Command | What it does |
 |---|---|
@@ -241,6 +248,20 @@ honeypot:
 
 A hit adds +20 on your real services for 7 days. It never keeps anyone out on its own, because honest people can be tricked into connecting. Trapcat never sends anything to the attacker or runs code on their machine. See [docs/honeypot.md](docs/honeypot.md).
 
+## Blocking on the firewall
+
+For a cloud server, where no program asks Trapcat who may get in: a ban blocks the IP on the whole computer, and an unban opens it again. It uses nftables on Linux and the Windows firewall on Windows.
+
+```yaml
+actions:
+  firewall: nftables          # on Windows: windows
+  never_block: [203.0.113.5]  # your own IP, so that you never lock yourself out
+honeypot:
+  block_hours: 24             # optional: also block whoever touches the decoy port, for a day
+```
+
+A small program of its own does this, so the part that talks to the network never gets the right to change your firewall. When it stops, everything is open again. For a game server or an app you do not need it: there Trapcat keeps out the person, not only the IP. See [docs/firewall.md](docs/firewall.md).
+
 ## VPN, datacenter and Tor detection
 
 Trapcat downloads public lists of VPN, datacenter and Tor exit ranges and checks every connection against them. Run `trapcat lists update` once after installing; the included systemd timer (`trapcat-lists.timer`) then refreshes them daily, and a running agent picks up new lists within a minute.
@@ -290,6 +311,8 @@ Trapcat_Ban(playerid, "cheating", 7);   // in your ban command, for 7 days
 
 Both kick blocked players, keep a copy of the banned IPs for when Trapcat is down, and check everybody who got in meanwhile once it is back. See [plugins/pawn](plugins/pawn/).
 
+**Game servers scripted in Lua** get the same with `trapcat install-script DIR` and one line in the server's config. Players are checked before they get in. See [plugins/lua](plugins/lua/).
+
 See [docs/architecture.md](docs/architecture.md) for how the pipeline works.
 
 ## Project layout
@@ -310,12 +333,13 @@ internal/iplist/    fast IP range lists, downloading and loading
 internal/setup/     writes the first config
 internal/score/     risk score and decisions
 internal/store/     ban storage
-internal/enforce/   blocking (log-only, nftables planned)
+internal/firewall/  blocks banned IPs on the whole computer
 internal/notify/    admin notifications
 internal/wire/      JSON types of the API
 internal/version/   version and build information
 internal/watch/     alerts when the agent stops answering
 configs/            example configuration
+plugins/lua/        script for game servers scripted in Lua
 plugins/pawn/       include and filterscript for game servers scripted in Pawn
 deploy/systemd/     systemd services and list-update timer
 deploy/windows/     the setup for Windows
@@ -344,7 +368,8 @@ assets/             logo and wordmark
 - [x] Admin window with icons, and who is online with one click to kick or ban
 - [x] Setup for Windows that asks what you protect
 - [x] A Trapcat panel in the game
-- [ ] nftables blocking
+- [x] Bans that block on the firewall, on Linux and Windows
+- [x] Script for game servers scripted in Lua
 - [ ] TCP/IP fingerprinting
 - [ ] Integrations for more multiplayer game platforms
 - [ ] eBPF/XDP blocking, Docker image, Helm chart

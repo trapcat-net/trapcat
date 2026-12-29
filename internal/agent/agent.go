@@ -1,6 +1,6 @@
 // Package agent wires trapcat's pipeline together:
 //
-//	event → collectors → signals → scorer → decision → enforcer + notifier
+//	event → collectors → signals → scorer → decision → answer to the service + notifier
 package agent
 
 import (
@@ -18,7 +18,6 @@ import (
 	"github.com/trapcat-net/trapcat/internal/api"
 	"github.com/trapcat-net/trapcat/internal/config"
 	"github.com/trapcat-net/trapcat/internal/console"
-	"github.com/trapcat-net/trapcat/internal/enforce"
 	"github.com/trapcat-net/trapcat/internal/event"
 	"github.com/trapcat-net/trapcat/internal/honeypot"
 	"github.com/trapcat-net/trapcat/internal/identity"
@@ -35,7 +34,6 @@ type Agent struct {
 	Store      store.Store
 	Collectors []signals.Collector
 	Scorer     score.Scorer
-	Enforcer   enforce.Enforcer
 	Notifier   notify.Notifier
 	Log        *slog.Logger
 	API        config.API      // served by Run if enabled
@@ -55,6 +53,10 @@ type Agent struct {
 	// ServerBans follows the game server's own bans, or is nil.
 	ServerBans *serverbans.Follower
 
+	// FirewallState is the file where `trapcat firewall` tells how it is
+	// going, or empty if actions.firewall is none.
+	FirewallState string
+
 	// Console carries out the commands of admins, or is nil.
 	Console *console.Console
 
@@ -65,10 +67,6 @@ type Agent struct {
 // New builds an agent from the configuration and opens its database.
 // Call Close (or Run, which closes on exit) when done.
 func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, error) {
-	enf, err := enforce.New(cfg.Actions.Firewall, log)
-	if err != nil {
-		return nil, fmt.Errorf("actions.firewall: %w", err)
-	}
 	st, err := store.OpenSQLite(ctx, cfg.Storage.Path)
 	if err != nil {
 		return nil, fmt.Errorf("storage: %w", err)
@@ -85,7 +83,6 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 		Store:      st,
 		Collectors: []signals.Collector{banList, signals.NewIdentity(st, cfg.Detection.SimilarNames), signals.Trapped{Store: st}},
 		Scorer:     score.Scorer{FlagAbove: cfg.Scoring.FlagAbove, BlockAbove: cfg.Scoring.BlockAbove},
-		Enforcer:   enf,
 		Notifier:   notify.New(cfg.Actions.Notify, log),
 		Log:        log,
 		API:        cfg.API,
@@ -101,6 +98,9 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 	a.Console = console.New(st, log, console.Options{
 		Admins: cfg.Commands.AdminIDs(), Trial: a.Trial, Describe: a.networks.describe,
 	})
+	if cfg.Actions.Firewall != config.FirewallNone {
+		a.FirewallState = cfg.FirewallStatePath()
+	}
 	if cfg.ServerBans.Enabled() {
 		a.ServerBans = serverbans.New(cfg.ServerBans, st, log)
 	}
@@ -188,8 +188,8 @@ func (a *Agent) learnClientID(ctx context.Context, ev event.Event, t *store.Trus
 	}
 }
 
-// Handle evaluates one connection and acts on the decision: it blocks
-// and notifies as the decision says. If the bans could not be read and
+// Handle evaluates one connection, records and notifies as the decision
+// says. The service that asked refuses the user. If the bans could not be read and
 // nothing else is enough to block, it returns an error instead of letting
 // the user in, so that the service uses its own copy of the ban list.
 func (a *Agent) Handle(ctx context.Context, ev event.Event) (score.Decision, error) {
@@ -210,14 +210,8 @@ func (a *Agent) Handle(ctx context.Context, ev event.Event) (score.Decision, err
 		}
 	}
 	a.log(ctx, ev, d)
-	switch d.Action {
-	case score.Allow:
+	if d.Action == score.Allow {
 		return d, nil
-	case score.Flag:
-	case score.Block:
-		if err := a.Enforcer.Block(ctx, ev, d); err != nil {
-			return d, fmt.Errorf("block %s: %w", ev.IP, err)
-		}
 	}
 	if err := a.Notifier.Notify(ctx, ev, d); err != nil {
 		a.Log.WarnContext(ctx, "notification failed", "ip", ev.IP, "err", err)
@@ -265,7 +259,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		names = append(names, c.Name())
 	}
 	a.Log.Info("pipeline ready",
-		"collectors", names, "enforcer", a.Enforcer.Name(),
+		"collectors", names, "firewall", a.FirewallState != "",
 		"flag_above", a.Scorer.FlagAbove, "block_above", a.Scorer.BlockAbove)
 
 	if a.Trial {
@@ -284,6 +278,9 @@ func (a *Agent) Run(ctx context.Context) error {
 			return errors.Join(err, a.Close())
 		}
 		srv := &api.Server{Judge: a, Store: a.Store, Services: a.Services, Token: a.API.Token, Trial: a.Trial, Use: a.Use, Console: a.Console, Log: a.Log}
+		if a.FirewallState != "" {
+			srv.Firewall = a.firewall
+		}
 		wg.Go(func() {
 			if err := srv.Serve(ctx, ln); err != nil {
 				cancel(fmt.Errorf("api: %w", err))
@@ -312,6 +309,9 @@ func (a *Agent) Run(ctx context.Context) error {
 		})
 	}
 
+	if a.FirewallState != "" {
+		wg.Go(func() { a.watchFirewall(ctx, time.Minute) })
+	}
 	if r, ok := a.Notifier.(notify.Runner); ok {
 		wg.Go(func() { r.Run(ctx) })
 	}

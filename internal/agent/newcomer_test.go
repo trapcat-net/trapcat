@@ -39,7 +39,7 @@ func TestCompletelyNewIdentityAfterBanIsFlagged(t *testing.T) {
 	}
 	defer func() { _ = a.Close() }()
 	r := &recorder{}
-	a.Enforcer, a.Notifier = r, r
+	a.Notifier = r
 	_ = a.Store.MarkSeen(ctx, "a regular", time.Now().Add(-30*24*time.Hour))
 	_ = a.Store.AddBan(ctx, store.Ban{IP: banned, Names: []string{"Tom"}})
 

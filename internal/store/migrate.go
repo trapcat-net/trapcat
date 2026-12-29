@@ -214,6 +214,14 @@ func applyStep(ctx context.Context, db *sql.DB, version int, run step) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	// Another trapcat program may have done this step meanwhile.
+	var current int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&current); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if current >= version {
+		return nil
+	}
 	if err := run(ctx, tx); err != nil {
 		return fmt.Errorf("schema migration %d: %w", version, err)
 	}

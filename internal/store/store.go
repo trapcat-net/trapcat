@@ -198,6 +198,9 @@ type Store interface {
 	AddTrapped(ctx context.Context, t Trapped) error
 	// Trapped returns what is remembered about ip, or ErrNotFound.
 	Trapped(ctx context.Context, ip netip.Addr) (Trapped, error)
+	// TrappedSince returns who connected to the honeypot since then, newest
+	// first, and at most 20,000 of them.
+	TrappedSince(ctx context.Context, since time.Time) ([]Trapped, error)
 	// DeleteTrapped forgets addresses that expired.
 	DeleteTrapped(ctx context.Context) error
 	// Close releases the store's resources.

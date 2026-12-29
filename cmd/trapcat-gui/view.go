@@ -58,6 +58,8 @@ type view struct {
 	details      *tk.TextWidget
 	shown        string           // the text in details, so that it does not flicker
 	status       *tk.TLabelWidget // the other cells are to the right
+	newCell      func(side string, grow bool) *tk.TLabelWidget
+	firewall     *tk.TLabelWidget // nil until the server says that it uses one
 	server       *tk.TLabelWidget
 	back         *tk.TLabelWidget
 	active       *tk.TLabelWidget
@@ -110,12 +112,18 @@ func (a *app) showView(c *client.Client, path, use string) {
 	tk.Bind(badge, "<Button-1>", tk.Command(v.toggleCredits))
 
 	bottom := p.TFrame()
-	tk.Pack(bottom, tk.Side("bottom"), tk.Fill("x"), tk.Pady("4 0"))
+	tk.Pack(bottom, tk.Side("bottom"), tk.Fill("x"))
+	tk.Pack(p.TSeparator(tk.Orient("horizontal")), tk.Side("bottom"), tk.Fill("x"), tk.Pady("4 0"))
+	// Plain text with a thin line between the parts.
 	cell := func(side string, grow bool) *tk.TLabelWidget {
-		l := bottom.TLabel(tk.Relief("sunken"), tk.Borderwidth(1), tk.Padding("8 2 8 2"))
-		tk.Pack(l, tk.Side(side), tk.Fill("x"), tk.Expand(grow), tk.Padx(1))
+		l := bottom.TLabel(tk.Padding("8 3 8 3"))
+		tk.Pack(l, tk.Side(side), tk.Fill("x"), tk.Expand(grow))
+		if side == "right" {
+			tk.Pack(bottom.TSeparator(tk.Orient("vertical")), tk.Side(side), tk.Fill("y"), tk.Pady(3))
+		}
 		return l
 	}
+	v.newCell = cell
 	cell("right", false).Configure(tk.Txt("Trapcat Build "+version.Build), tk.Image(a.icons.get("cat-16")), tk.Compound("left"))
 	v.updated = cell("right", false)
 	v.active = cell("right", false)
@@ -345,6 +353,12 @@ func (v *view) show(attempts []wire.Attempt, list wire.Bans, trusted []wire.Trus
 		status = v.message
 	}
 	v.setStatus(status)
+	if list.Firewall != nil {
+		if v.firewall == nil {
+			v.firewall = v.newCell("right", false)
+		}
+		v.firewall.Configure(tk.Txt(firewallText(*list.Firewall, list.Trial)))
+	}
 	if v.game() {
 		v.server.Configure(tk.Txt(serverText(players)))
 	}

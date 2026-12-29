@@ -1,0 +1,21 @@
+[Unit]
+Description=Trapcat firewall, blocks banned IPs on the whole server
+Documentation=https://github.com/trapcat-net/trapcat
+After=network-online.target trapcat.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/trapcat firewall --config /etc/trapcat/config.yaml
+Restart=on-failure
+RestartSec=5
+StateDirectory=trapcat
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_NETLINK AF_UNIX
+# the only right it has: to change the firewall
+CapabilityBoundingSet=CAP_NET_ADMIN
+
+[Install]
+WantedBy=multi-user.target

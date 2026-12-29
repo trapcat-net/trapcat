@@ -79,8 +79,7 @@ func (s *Server) judge(ctx context.Context, req connectionRequest) (score.Decisi
 	d, err := s.Judge.Handle(ctx, ev)
 	if err != nil {
 		s.Log.ErrorContext(ctx, "api: connection not fully handled", "ip", ev.IP, "err", err)
-		// If only the firewall failed, the decision still stands, and
-		// the caller can refuse the connection itself.
+		// A block still stands, and the caller can refuse the connection.
 		if d.Action != score.Block {
 			return d, http.StatusInternalServerError, errors.New("could not judge the connection")
 		}

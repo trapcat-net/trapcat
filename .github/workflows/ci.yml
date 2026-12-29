@@ -30,9 +30,12 @@ jobs:
         run: test -z "$(gofmt -l .)"
       - name: Vet
         run: go vet ./...
+      - name: Get Lua
+        run: sudo apt-get update -q && sudo apt-get install -qy lua5.4
       - name: Test
         run: go test -race ./...
         env:
+          TRAPCAT_LUA_TEST: "1"
           TRAPCAT_TEST_MYSQL: 127.0.0.1:3306
       - name: Build
         run: go build ./cmd/...
@@ -40,6 +43,20 @@ jobs:
         run: xvfb-run -a go test ./cmd/trapcat-gui
         env:
           TRAPCAT_GUI_TEST: "1"
+
+  # Blocks and opens IPs in a real firewall, between two networks inside the runner.
+  firewall:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Block and open
+        run: |
+          go build -o trapcat ./cmd/trapcat
+          go test -c -o firewall.test ./internal/firewall
+          sudo deploy/systemd/test.sh ./firewall.test ./trapcat
 
   # The scripts for game servers must compile without warnings, and the
   # compiled one in the repository must be made from the source next to it.

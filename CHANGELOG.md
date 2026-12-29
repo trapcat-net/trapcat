@@ -2,6 +2,34 @@
 
 Each release is a numbered build, from Build 1 on. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 19 · Paw
+
+Bans can block an IP on the whole server, and there is a script for game servers in Lua.
+
+### Features
+
+- **Blocking on the firewall**, for cloud servers: a ban blocks the IP on the whole computer, and an unban opens it again. Uses nftables on Linux and the Windows firewall on Windows. See [docs/firewall.md](https://github.com/trapcat-net/trapcat/blob/main/docs/firewall.md)
+- **You cannot lock yourself out easily:** your own IP under `actions: never_block:`, whoever is logged in on a Linux server, trusted users and local addresses are never blocked
+- **Block whoever touches the decoy port**, if you want: `honeypot: block_hours: 24`. Off by default, and it always ends by itself
+- `trapcat firewall --show` lists what is blocked, until when, and what stays open and why
+- **Script for game servers scripted in Lua:** checks players before they get in, follows the bans of the usual admin panel, and has the `/tcban` commands. `trapcat install-script` installs it. See [the guide](https://github.com/trapcat-net/trapcat/tree/main/plugins/lua)
+- The setup for Windows asks a cloud server whether a ban should block, and for your own IP
+
+### Changes
+
+- The line at the bottom of the admin window is plain text with thin lines between the parts, without boxes. It also shows whether the firewall works
+
+### Fixes
+
+- Two Trapcat programs that opened a new database at the same moment could stop each other
+
+### Notes
+
+- Nothing blocks on the firewall after an update until you turn it on. On Linux, copy and enable `trapcat-firewall.service`
+- The panel `/tc` is not in the Lua script yet
+- The Lua script was tested outside a real game server, with stand-ins for the functions of the game. Please [report](https://github.com/trapcat-net/trapcat/issues) what does not work
+- The database does not change
+
 ## Build 18 · Paw
 
 A panel in the game: ban, kick and look up players with a few clicks.

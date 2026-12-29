@@ -6,7 +6,7 @@ PLAYERS ON YOUR SERVER
   window. In a terminal on the computer that runs Trapcat: trapcat tcban ...
 
   /tc                               open the panel: players online, who came back, bans
-                                    (only in the game)
+                                    (only in the game, with the script for Pawn)
   /tcban PLAYER [REASON]            ban forever
   /tctban PLAYER TIME [REASON]      ban for some time: 30m, 12h, 7d; only a number is days
   /tckick PLAYER [REASON]           kick
@@ -20,7 +20,8 @@ PLAYERS ON YOUR SERVER
   PLAYER is a name, a part of it, or the player's number. tcban, tctban and tcinfo
   also take an IP address.
   In the game only admins can use them: server (RCON) admins, the accounts under
-  commands: admins: in the config, and players your gamemode calls TrapcatAdmin for.
+  commands: admins: in the config, players your gamemode calls TrapcatAdmin for, and
+  on a server scripted in Lua those with the right "command".
 
 
 Type everything below in a terminal on the computer that runs Trapcat.
@@ -36,6 +37,11 @@ START AND CHECK
   trapcat watch                     alert on Discord when Trapcat stops answering
   trapcat version                   show the version
   trapcat help                      show all commands
+
+FIREWALL
+  trapcat firewall --show           what is blocked on the whole computer, and until when
+  trapcat firewall                  block banned IPs (needs actions: firewall: in the config;
+                                    normally a service does this)
 
 WHO CAME BACK
   trapcat back                      banned players who came back
@@ -67,6 +73,10 @@ VPN LISTS
   trapcat lists                     show the lists and when they were updated
   trapcat lists update              download the latest lists
 
+
+FOR SCRIPTS IN LUA
+    exports.trapcat:ban(player, "cheating", 7, "Admin1")
+                                    bans for 7 days, without a number forever, and kicks
 
 FOR SCRIPTS IN PAWN
   With the ready-made filterscript, in your gamemode:

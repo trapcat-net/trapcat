@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
@@ -96,8 +97,61 @@ type Scoring struct {
 // Actions decides what trapcat does when it blocks or flags someone.
 type Actions struct {
 	Trial    bool   `yaml:"trial"`    // only report whom trapcat would block, and let everybody in
-	Firewall string `yaml:"firewall"` // "nftables" or "none"
-	Notify   Notify `yaml:"notify"`
+	Firewall string `yaml:"firewall"` // FirewallNone, or what `trapcat firewall` blocks banned IPs with
+	// NeverBlock are IPs and networks that the firewall never blocks.
+	NeverBlock []string `yaml:"never_block"`
+	Notify     Notify   `yaml:"notify"`
+}
+
+// The values of actions.firewall.
+const (
+	FirewallNone     = "none"
+	FirewallNFTables = "nftables" // Linux
+	FirewallWindows  = "windows"
+)
+
+// NeverBlocked returns NeverBlock as networks. Validate reports what is
+// not one.
+func (a Actions) NeverBlocked() []netip.Prefix {
+	var out []netip.Prefix
+	for _, s := range a.NeverBlock {
+		if p, err := parseNetwork(s); err == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func parseNetwork(s string) (netip.Prefix, error) {
+	if strings.Contains(s, "/") {
+		p, err := netip.ParsePrefix(s)
+		return p.Masked(), err
+	}
+	ip, err := netip.ParseAddr(s)
+	if err != nil || ip.Zone() != "" {
+		return netip.Prefix{}, errors.New("not an IP")
+	}
+	return netip.PrefixFrom(ip.Unmap(), ip.Unmap().BitLen()), nil
+}
+
+func (a Actions) validate() []error {
+	var errs []error
+	switch a.Firewall {
+	case FirewallNone, FirewallNFTables, FirewallWindows:
+	default:
+		errs = append(errs, fmt.Errorf("actions.firewall must be nftables, windows or none, got %q", a.Firewall))
+	}
+	for _, s := range a.NeverBlock {
+		if _, err := parseNetwork(s); err != nil {
+			errs = append(errs, fmt.Errorf("actions.never_block: %q must be an IP or a network such as 203.0.113.0/24", s))
+		}
+	}
+	return errs
+}
+
+// FirewallStatePath is where `trapcat firewall` tells the agent how it is going.
+func (c Config) FirewallStatePath() string {
+	return filepath.Join(filepath.Dir(c.Storage.Path), "firewall.json")
 }
 
 // Notify holds optional notification targets.
@@ -146,6 +200,19 @@ type Honeypot struct {
 	Ban     bool   `yaml:"ban"`      // remember addresses that connect
 	BanDays int    `yaml:"ban_days"` // how long; 0 means forever
 	Banner  string `yaml:"banner"`   // optional text sent to make the port look real
+	// BlockHours is how long the firewall blocks an address that connects. 0 is not at all.
+	BlockHours int `yaml:"block_hours"`
+}
+
+// MaxBlockHours is the longest block that nobody decided on: 30 days.
+const MaxBlockHours = 720
+
+// BlockFor returns BlockHours as a duration, or 0 if the honeypot is off.
+func (h Honeypot) BlockFor() time.Duration {
+	if !h.Enabled() {
+		return 0
+	}
+	return time.Duration(h.BlockHours) * time.Hour
 }
 
 // Enabled reports whether the honeypot should be served.
@@ -161,6 +228,14 @@ func (h Honeypot) validate() []error {
 	}
 	if h.BanDays < 0 || h.BanDays > 3650 {
 		errs = append(errs, fmt.Errorf("honeypot.ban_days: %d is out of range 0-3650", h.BanDays))
+	}
+	switch {
+	case h.BlockHours < 0 || h.BlockHours > MaxBlockHours:
+		errs = append(errs, fmt.Errorf("honeypot.block_hours: %d is out of range 0-%d", h.BlockHours, MaxBlockHours))
+	case h.BlockHours > 0 && !h.Ban:
+		errs = append(errs, errors.New("honeypot.block_hours needs honeypot.ban: true, which remembers the addresses"))
+	case h.BanDays > 0 && h.BlockHours > h.BanDays*24:
+		errs = append(errs, fmt.Errorf("honeypot.block_hours: %d is longer than ban_days, after which the address is forgotten", h.BlockHours))
 	}
 	if len(h.Banner) > 512 || !utf8.ValidString(h.Banner) {
 		errs = append(errs, errors.New("honeypot.banner: must be text of at most 512 bytes"))
@@ -224,7 +299,7 @@ func Default() Config {
 			ProvidersURL: DefaultProvidersURL,
 		},
 		Scoring:  Scoring{FlagAbove: 50, BlockAbove: 80},
-		Actions:  Actions{Firewall: "none"},
+		Actions:  Actions{Firewall: FirewallNone},
 		Honeypot: Honeypot{Ban: true, BanDays: 7},
 
 		ServerBans: ServerBans{EverySeconds: 5, MySQL: MySQL{Address: "127.0.0.1:3306"}},
@@ -308,10 +383,9 @@ func (c Config) Validate() error {
 	if c.Detection.BannedIPBlocks && sc.BlockAbove >= 100 {
 		errs = append(errs, errors.New("detection.banned_ip_blocks: nothing can block while scoring.block_above is 100"))
 	}
-	switch c.Actions.Firewall {
-	case "nftables", "none":
-	default:
-		errs = append(errs, fmt.Errorf("actions.firewall must be nftables or none, got %q", c.Actions.Firewall))
+	errs = append(errs, c.Actions.validate()...)
+	if c.Honeypot.BlockHours > 0 && c.Actions.Firewall == FirewallNone {
+		errs = append(errs, errors.New("honeypot.block_hours needs actions.firewall"))
 	}
 	if c.Storage.Path == "" {
 		errs = append(errs, errors.New("storage.path is required"))

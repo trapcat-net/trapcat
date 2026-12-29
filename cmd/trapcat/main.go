@@ -26,6 +26,8 @@ Usage:
                                          what an existing one is used for
   trapcat run          [--config FILE]   start the agent
   trapcat service install|stop|remove    on Windows: run the agent in the background
+  trapcat firewall     [--config FILE]   block banned IPs on the whole computer
+  trapcat firewall --show                list what the firewall blocks, and until when
   trapcat check-config [--config FILE]   validate a config file and exit
   trapcat back                           list banned players who came back
   trapcat ban IP [--name NAME] [--client-id ID] [--reason TEXT] [--by ADMIN] [--for DURATION]
@@ -50,6 +52,12 @@ Usage:
   trapcat version                        print the version
 
 Default config: ` + config.DefaultPath + "\n"
+
+// The logs of trapcat as a Windows service.
+const (
+	agentLog    = "trapcat.log"
+	firewallLog = "firewall.log"
+)
 
 // errUsage means the command line was wrong; the usage has been printed.
 var errUsage = errors.New("usage error")
@@ -85,6 +93,8 @@ func cli(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = cmdService(e, args[1:])
 	case "run":
 		err = cmdRun(ctx, e, args[1:])
+	case "firewall":
+		err = cmdFirewall(ctx, e, args[1:])
 	case "back":
 		err = cmdBack(ctx, e, args[1:])
 	case "server-bans":
@@ -196,7 +206,7 @@ func cmdCheckConfig(e env, args []string) error {
 // cmdRun starts the agent and waits until it is told to stop.
 func cmdRun(ctx context.Context, e env, args []string) error {
 	if asService() {
-		return runService(e, func(ctx context.Context, e env) error { return runAgent(ctx, e, args) })
+		return runService(e, agentLog, func(ctx context.Context, e env) error { return runAgent(ctx, e, args) })
 	}
 	return runAgent(ctx, e, args)
 }

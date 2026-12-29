@@ -3,7 +3,7 @@
 A small HTTP API on your own server. Your service asks Trapcat about every
 user who connects, and gets back **allow**, **flag** or **block** with the
 reasons. Your service then refuses the connection if the answer is `block`,
-so this works on any system, without a firewall integration.
+so this works on any system, without a firewall.
 
 ## Turn it on
 
@@ -284,7 +284,7 @@ you already have, the answer is `same`.
 ### Commands for your own game script
 
 `/tcban` and the [other commands](https://github.com/trapcat-net/trapcat/blob/main/COMMANDS.txt) need to
-know who is on the server. The script for servers scripted in Pawn does this already. For another
+know who is on the server. The scripts for servers scripted in Pawn and Lua do this already. For another
 game, send `POST /v1/simple/sync` about once a second:
 
 | Field | Meaning |
@@ -302,7 +302,7 @@ It is repeated until you report that they left. Without news for 15 seconds, the
 When a player types a command, send `POST /v1/simple/command` with `session`, `player` (the number),
 `serial` and `command`. Add `admin=1` only if your server knows that this player is an admin; without it,
 their client ID must be under `commands: admins:` in the config. Show the answer only to that player: it can
-hold an IP address. Both answers use the Windows-1252 code page.
+hold an IP address. Both answers use the Windows-1252 code page, or UTF-8 if you send `utf8=1`.
 
 For the panel `/tc`, send `POST /v1/simple/panel` with `session`, `player`, `serial` and `admin` as above, and:
 

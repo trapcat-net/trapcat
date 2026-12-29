@@ -46,6 +46,12 @@ your honest users.
 If you are sure about somebody in the list, ban them yourself. `trapcat unban IP`
 also makes Trapcat forget a honeypot hit.
 
+## Block them for some hours
+
+With `actions.firewall` turned on, `block_hours: 24` blocks whoever connects on the whole computer, for 24 hours
+after the last time. It is off unless you set it, for the reason above. See
+[docs/firewall.md](https://github.com/trapcat-net/trapcat/blob/main/docs/firewall.md#block-whoever-touches-the-decoy-port).
+
 ## Safety
 
 - **Point it at an unused port.** Anything that connects becomes suspicious, so

@@ -129,7 +129,7 @@ func TestJudgeErrors(t *testing.T) {
 	if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "secret") {
 		t.Fatalf("got %d %s", rec.Code, rec.Body)
 	}
-	// A firewall failure must not hide a block decision from the caller.
+	// Another failure must not hide a block decision from the caller.
 	rec = post(&fakeJudge{d: score.Decision{Score: 90, Action: score.Block}, err: down}, `{"ip":"1.1.1.1"}`, game)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"action":"block"`) {
 		t.Fatalf("got %d %s", rec.Code, rec.Body)

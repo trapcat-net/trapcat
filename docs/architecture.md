@@ -8,7 +8,7 @@ users ──► [ trapcat agent ] ──► your service (game server, website, 
                ├─ collects signals   network: IP, internet provider, VPN/datacenter/Tor
                │                     service: names, client IDs, who is new
                ├─ risk score 0-100   above flag_above → notify admins, above block_above → block
-               └─ enforcement        your service refuses the user (nftables planned)
+               └─ enforcement        your service refuses the user, and optionally the firewall
 ```
 
 ## Principles
@@ -24,7 +24,7 @@ users ──► [ trapcat agent ] ──► your service (game server, website, 
 Every connection goes through the same steps:
 
 ```
-event ──► collectors ──► signals ──► scorer ──► decision ──► enforcer + notifier
+event ──► collectors ──► signals ──► scorer ──► decision ──► answer + notifier  
                 ▲                                               │
                 └──────────────────── store ◄────────────────────┘
 ```
@@ -34,7 +34,7 @@ event ──► collectors ──► signals ──► scorer ──► decision
 | Event | `internal/event` | One connection: IP, port, protocol, time, and identifiers the service knows (name, client ID) |
 | Collectors | `internal/signals` | Each `Collector` looks at an event and returns `Signal`s with a weight and a human-readable reason. Today: the ban list, banned names and client IDs, new users, and VPN / datacenter / Tor IP lists |
 | Scorer | `internal/score` | Adds the weights (clamped to 0-100) and returns a `Decision`: allow, flag or block, with the reasons |
-| Enforcer | `internal/enforce` | Carries out blocks. `log-only` today, nftables next |
+| Answer | `internal/api` | The service that asked refuses the user |
 | Notifier | `internal/notify` | Tells admins about flags and blocks: Discord, through a queue so a slow Discord never delays a decision |
 | Store | `internal/store` | Bans with names and hashed client IDs, attempts, and which hashed client IDs were seen. SQLite on disk, plus an in-memory store for tests |
 | Agent | `internal/agent` | Builds the pipeline from the config and runs events through it |
@@ -43,7 +43,19 @@ Every step is a Go interface, so new signal sources, firewalls, notification
 channels and storage backends plug in without changing the rest.
 
 `Agent.Evaluate` runs the pipeline up to the decision without acting on it;
-`trapcat explain` uses it. `Agent.Handle` evaluates and then blocks or notifies.
+`trapcat explain` uses it. `Agent.Handle` evaluates, records and notifies.
+
+## Firewall
+
+`trapcat firewall` (`internal/firewall`) blocks banned IPs on the whole computer. It is a second
+process, because the agent talks to the network and should not have the right to change the firewall:
+CAP_NET_ADMIN on Linux, a service of the system on Windows. The two share only the database and
+`firewall.json` next to it, in which the firewall tells the agent every 20 seconds how it is going.
+
+It follows the ban list and not the decisions: a block decision is about a person, often on an IP
+that others use too, and is carried out by the service. Once a second it compares the ban list with what it
+applied. On Linux it replaces its own nftables table in one transaction, with an end in the kernel for each
+block. See [firewall.md](firewall.md) for what is never blocked.
 
 ## Input: the local API
 
@@ -54,11 +66,10 @@ also delivers names and client IDs, and works on every operating system.
 
 The API is off by default. When it is on, a token of at least 32 characters
 is required, even on loopback, because any local process could otherwise
-query it. If blocking in the firewall fails, the caller still gets the
-`block` decision and can refuse the connection itself. See [api.md](api.md).
+query it. See [api.md](api.md).
 
 `/v1/simple/` offers the same as forms and plain text, for script languages without
-headers or JSON. `plugins/pawn/trapcat.inc` uses it.
+headers or JSON. `plugins/pawn/trapcat.inc` and `plugins/lua/server.lua` use it.
 
 ## Honeypot
 
@@ -245,8 +256,8 @@ internal/back/      the report about a banned player who came back
 internal/client/    client for the API, used by the admin window
 internal/console/   commands such as /tcban, the panel in the game, who is on the game servers, and cooldowns
 internal/config/    configuration loading and validation
-internal/enforce/   enforcers (log-only; nftables planned)
 internal/event/     the Event type
+internal/firewall/  blocks banned IPs in nftables or the Windows firewall, a process of its own
 internal/honeypot/  decoy port that notices and tarpits scanners
 internal/identity/  name comparison and client ID hashing
 internal/iplist/    IP range sets, list files and downloads
@@ -258,6 +269,7 @@ internal/store/     Store interface, SQLite and in-memory stores, schema migrati
 internal/version/   build information
 internal/watch/     alerts when the agent stops answering
 internal/wire/      JSON types shared by the API and its client
+plugins/lua/        script for game servers scripted in Lua
 plugins/pawn/       include and filterscript for game servers scripted in Pawn
 ```
 

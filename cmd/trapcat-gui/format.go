@@ -72,6 +72,18 @@ func serverText(p wire.Players) string {
 	return count(len(p.Players), "player") + " online"
 }
 
+// firewallText tells whether a ban blocks the IP on the whole computer.
+func firewallText(f wire.Firewall, trial bool) string {
+	switch {
+	case f.Problem != "":
+		return "Firewall NOT WORKING"
+	case trial:
+		return "Firewall waits (trial)"
+	default:
+		return "Firewall blocks " + count(f.Blocked, "IP")
+	}
+}
+
 func result(action string) string {
 	switch action {
 	case "trial":

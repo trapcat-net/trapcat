@@ -48,6 +48,14 @@ type Bans struct {
 	Trial bool   `json:"trial,omitempty"` // trapcat is in trial mode: nobody should be refused
 	Use   string `json:"use,omitempty"`   // what trapcat is used for: game, app or server
 	Bans  []Ban  `json:"bans"`
+
+	Firewall *Firewall `json:"firewall,omitempty"` // only if actions.firewall is on
+}
+
+// Firewall tells whether banned IPs are blocked on the whole computer.
+type Firewall struct {
+	Blocked int    `json:"blocked"` // how many IPs and networks
+	Problem string `json:"problem"` // why it does not work, or empty
 }
 
 // BanRequest is the body of POST /v1/bans. Give either IP or AttemptID.

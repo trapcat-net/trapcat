@@ -12,7 +12,8 @@ import (
 	"time"
 
 	"github.com/trapcat-net/trapcat/internal/identity"
-	_ "modernc.org/sqlite" // pure-Go SQLite driver, no CGO needed
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // SQLite is a Store backed by a local SQLite database file. Several
@@ -37,7 +38,9 @@ func OpenSQLite(ctx context.Context, path string) (*SQLite, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return nil, fmt.Errorf("create storage directory: %w", err)
 	}
-	dsn := path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+	// Transactions take the lock at once, so that several trapcat programs
+	// can open and update the database at the same time.
+	dsn := path + "?_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", path, err)
@@ -45,7 +48,7 @@ func OpenSQLite(ctx context.Context, path string) (*SQLite, error) {
 	// SQLite allows one writer at a time; a single connection avoids
 	// "database is locked" errors inside this process.
 	db.SetMaxOpenConns(1)
-	if err := db.PingContext(ctx); err != nil {
+	if err := firstUse(ctx, db); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
@@ -73,6 +76,23 @@ func OpenSQLite(ctx context.Context, path string) (*SQLite, error) {
 	reads.SetMaxOpenConns(maxReaders)
 	reads.SetMaxIdleConns(maxReaders)
 	return &SQLite{path: path, db: db, reads: reads, now: time.Now}, nil
+}
+
+// firstUse connects. Turning the WAL on does not wait for another program
+// that does the same with a new database, so it tries again.
+func firstUse(ctx context.Context, db *sql.DB) error {
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		err := db.PingContext(ctx)
+		var busy *sqlite.Error
+		if !errors.As(err, &busy) || busy.Code()&0xff != sqlite3.SQLITE_BUSY || time.Now().After(deadline) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
 }
 
 func toUnix(t time.Time) sql.NullInt64 {

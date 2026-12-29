@@ -37,7 +37,11 @@ scoring:
 
 actions:
   trial: false          # true: only report whom trapcat would block, and let everybody in
-  firewall: none        # the only choice for now: your service refuses users through the API
+  # Your service refuses users through the API. For a server where no program asks
+  # Trapcat, a ban can also block the IP on the whole computer: nftables on Linux,
+  # windows on Windows. Needs the service trapcat-firewall, see docs/firewall.md.
+  firewall: none
+  # never_block: [203.0.113.5]   # your own IP, so that you never lock yourself out
   notify:
     discord_webhook: ""   # Discord channel webhook: Channel settings > Integrations > Webhooks
 
@@ -82,4 +86,5 @@ storage:
 #   listen: "0.0.0.0:2222"
 #   ban: true            # count it against the address
 #   ban_days: 7          # for how long; 0 = forever
+#   block_hours: 0       # for example 24: the firewall also blocks them that long
 #   banner: ""           # optional text to make the port look real

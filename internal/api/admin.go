@@ -69,6 +69,9 @@ func (s *Server) bans(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := wire.Bans{Trial: s.Trial, Use: s.Use, Bans: make([]wire.Ban, 0, len(found))}
+	if s.Firewall != nil {
+		resp.Firewall = s.Firewall()
+	}
 	same := store.SameUser(found)
 	for _, b := range found {
 		ban := wire.Ban{
