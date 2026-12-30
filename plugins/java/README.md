@@ -3,7 +3,7 @@
 This plugin connects a Minecraft server to Trapcat. It asks about every player **before** they get in, and shows a
 banned one a message and an appeal code instead of the world. It runs only on the server. Players download nothing.
 
-It is made for servers that load Bukkit plugins, such as Paper, Spigot and Purpur, from version 1.8.8 on. It does not run on
+It is made for servers that load Bukkit plugins, such as Paper, Spigot and Purpur, from version 1.8.8 on. It was tested with Paper 26.3. It does not run on
 Folia, or on servers with only Forge, NeoForge or Fabric.
 
 Trapcat is an independent project. It is not an official Minecraft product, and not approved by or associated with Mojang
