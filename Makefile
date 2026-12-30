@@ -4,7 +4,7 @@ LDFLAGS := -s -w \
 	-X github.com/trapcat-net/trapcat/internal/version.Commit=$(COMMIT) \
 	-X github.com/trapcat-net/trapcat/internal/version.Build=$(BUILD)
 
-.PHONY: build test fmt vet lint run clean pawn
+.PHONY: build test fmt vet lint run clean pawn java
 
 build:
 	go build -ldflags "$(LDFLAGS)" -o bin/ ./cmd/...
@@ -29,6 +29,10 @@ PAWNCC ?= pawncc
 pawn:
 	$(PAWNCC) plugins/pawn/filterscript/trapcat.pwn -iplugins/pawn -iplugins/pawn/filterscript/test-include \
 		'-;+' '-(+' -d0 -oplugins/pawn/filterscript/trapcat.amx
+
+# Compiles the plugin for game servers. Needs JDK 17.
+java:
+	sh plugins/java/build.sh
 
 clean:
 	rm -rf bin

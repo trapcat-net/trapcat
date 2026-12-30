@@ -1,0 +1,6 @@
+# Go files are the same on Windows, or gofmt complains.
+*.go text eol=lf
+# These end up in a file that must be the same on every computer.
+plugins/java/src/** text eol=lf
+plugins/java/build.sh text eol=lf
+*.jar binary

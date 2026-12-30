@@ -1,0 +1,21 @@
+# The settings of the Trapcat plugin. The token is a secret, so do not share this file.
+# Restart the server after a change.
+
+# Where Trapcat is, and the token from its config.
+address: "127.0.0.1:8787"
+token: ""
+
+# A name from "protect" in the Trapcat config. Can be left out if there is only one.
+service: ""
+
+# What a banned player sees. &c and the like are colors.
+message: "You cannot join this server."
+
+# Before the appeal code. "" shows no code.
+appeal: "To appeal, give an admin this code:"
+
+# true lets nobody in while Trapcat is down.
+strict: false
+
+# Bans made with /ban and /ban-ip on this server also count in Trapcat.
+follow-bans: true

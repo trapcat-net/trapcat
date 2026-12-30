@@ -16,7 +16,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
 </p>
 
-> 🚧 **Work in progress.** Risk scoring, bans by IP, name and client ID, VPN / datacenter / Tor detection and a local API for your service work today. A ready-made script connects game servers scripted in Pawn, and Trapcat also reads the bans you make there.
+> 🚧 **Work in progress.** Risk scoring, bans by IP, name and client ID, VPN / datacenter / Tor detection and a local API for your service work today. Ready-made scripts connect game servers scripted in Pawn or Lua, or with plugins in Java, and Trapcat also reads the bans you make there.
 
 ## Why Trapcat?
 
@@ -137,7 +137,7 @@ You see it in the admin window, on Discord, with `trapcat back` and in the log. 
 
 ## Commands in the game
 
-With the script for game servers in [Pawn](plugins/pawn/) or [Lua](plugins/lua/), admins can act without leaving the game. The same commands work without the slash in the **Terminal** tab of the admin window, and on the server as `trapcat tcban ...`.
+With the script for game servers in [Pawn](plugins/pawn/) or [Lua](plugins/lua/), or the plugin in [Java](plugins/java/), admins can act without leaving the game. The same commands work without the slash in the **Terminal** tab of the admin window, and on the server as `trapcat tcban ...`.
 
 **`/tc` opens a panel** (Pawn only for now): who is online, who came back, and all bans. Pick a player to kick or ban them with a few clicks. Or type a command:
 
@@ -313,6 +313,8 @@ Both kick blocked players, keep a copy of the banned IPs for when Trapcat is dow
 
 **Game servers scripted in Lua** get the same with `trapcat install-script DIR` and one line in the server's config. Players are checked before they get in. See [plugins/lua](plugins/lua/).
 
+**Game servers with plugins in Java** need only `trapcat install-script DIR` and a restart. Bans from the server's own `/ban` count too. See [plugins/java](plugins/java/).
+
 See [docs/architecture.md](docs/architecture.md) for how the pipeline works.
 
 ## Project layout
@@ -339,6 +341,7 @@ internal/wire/      JSON types of the API
 internal/version/   version and build information
 internal/watch/     alerts when the agent stops answering
 configs/            example configuration
+plugins/java/       plugin for game servers with plugins in Java
 plugins/lua/        script for game servers scripted in Lua
 plugins/pawn/       include and filterscript for game servers scripted in Pawn
 deploy/systemd/     systemd services and list-update timer
@@ -370,6 +373,7 @@ assets/             logo and wordmark
 - [x] A Trapcat panel in the game
 - [x] Bans that block on the firewall, on Linux and Windows
 - [x] Script for game servers scripted in Lua
+- [x] Plugin for game servers with plugins in Java
 - [ ] TCP/IP fingerprinting
 - [ ] Integrations for more multiplayer game platforms
 - [ ] eBPF/XDP blocking, Docker image, Helm chart

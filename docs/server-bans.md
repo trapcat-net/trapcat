@@ -90,7 +90,8 @@ These files have no accounts, only IP and name. Banned ranges such as `203.0.113
 
 If the bans are kept in some other way, send each one from the script with
 [`Trapcat_Ban` or `TrapcatBan`](https://github.com/trapcat-net/trapcat/tree/main/plugins/pawn),
-or with [`POST /v1/bans`](https://github.com/trapcat-net/trapcat/blob/main/docs/api.md#post-v1bans).
+from a plugin with
+[`ban`](https://github.com/trapcat-net/trapcat/tree/main/plugins/java#bans), or with [`POST /v1/bans`](https://github.com/trapcat-net/trapcat/blob/main/docs/api.md#post-v1bans).
 
 ## When Trapcat says that somebody is back
 

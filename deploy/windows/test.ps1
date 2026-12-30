@@ -94,6 +94,11 @@ New-Item -ItemType Directory -Force "$game lua\resources" | Out-Null
 & $exe install-script "$game lua"
 Check 'also one scripted in Lua' { (Test-Path "$game lua\resources\trapcat\server.lua") -and (Get-Content -Raw "$game lua\trapcat.cfg") -match (Token) }
 Remove-Item -Recurse "$game lua"
+New-Item -ItemType Directory -Force "$game java\plugins" | Out-Null
+New-Item -ItemType File "$game java\server.properties" | Out-Null
+& $exe install-script "$game java"
+Check 'and one with plugins in Java' { (Test-Path "$game java\plugins\trapcat.jar") -and (Get-Content -Raw "$game java\plugins\Trapcat\config.yml") -match (Token) }
+Remove-Item -Recurse "$game java"
 Check 'a game server does not change the firewall' { -not (Get-Service 'Trapcat Firewall' -ErrorAction SilentlyContinue) }
 Check 'the port is the one chosen' { (Get-Content -Raw "$data\config.yaml") -match 'port: 40001' -and (Ask 'bans').use -eq 'game' } 15
 Uninstall

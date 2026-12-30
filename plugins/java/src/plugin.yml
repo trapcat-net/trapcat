@@ -1,0 +1,44 @@
+name: Trapcat
+main: net.trapcat.Trapcat
+version: '20'
+api-version: '1.13'
+description: Keeps banned players out who come back with a new IP or name.
+website: https://github.com/trapcat-net/trapcat
+commands:
+  tcban:
+    description: Ban a player forever
+    usage: /tcban PLAYER [REASON]
+  tctban:
+    description: Ban a player for some time
+    usage: /tctban PLAYER TIME [REASON]
+  tckick:
+    description: Kick a player
+    usage: /tckick PLAYER [REASON]
+  tccd:
+    description: Kick a player and keep them out for some minutes
+    usage: /tccd PLAYER [TIME] [REASON]
+  tcunban:
+    description: Lift a ban or a cooldown
+    usage: /tcunban NAME or IP
+  tcinfo:
+    description: IP, provider, country and VPN of a player
+    usage: /tcinfo PLAYER
+  tcplayers:
+    description: Who is on the server
+    usage: /tcplayers [NAME]
+  tchelp:
+    description: The commands of Trapcat
+    usage: /tchelp
+permissions:
+  trapcat.command:
+    description: All commands of Trapcat
+    default: op
+    children:
+      trapcat.command.tcban: true
+      trapcat.command.tctban: true
+      trapcat.command.tckick: true
+      trapcat.command.tccd: true
+      trapcat.command.tcunban: true
+      trapcat.command.tcinfo: true
+      trapcat.command.tcplayers: true
+      trapcat.command.tchelp: true
