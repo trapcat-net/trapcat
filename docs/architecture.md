@@ -69,7 +69,7 @@ is required, even on loopback, because any local process could otherwise
 query it. See [api.md](api.md).
 
 `/v1/simple/` offers the same as forms and plain text, for script languages without
-headers or JSON. `plugins/pawn/trapcat.inc` and `plugins/lua/server.lua` use it.
+headers or JSON. `plugins/pawn/trapcat.inc`, `plugins/lua/server.lua` and `plugins/java` use it.
 
 ## Honeypot
 
@@ -269,6 +269,7 @@ internal/store/     Store interface, SQLite and in-memory stores, schema migrati
 internal/version/   build information
 internal/watch/     alerts when the agent stops answering
 internal/wire/      JSON types shared by the API and its client
+plugins/java/       plugin for game servers with plugins in Java
 plugins/lua/        script for game servers scripted in Lua
 plugins/pawn/       include and filterscript for game servers scripted in Pawn
 ```

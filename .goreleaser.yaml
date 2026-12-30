@@ -57,6 +57,8 @@ archives:
       - deploy/systemd/trapcat-lists.service
       - deploy/systemd/trapcat-lists.timer
       - deploy/systemd/trapcat-watch.service
+      - plugins/java/README.md
+      - plugins/java/trapcat.jar
       - plugins/lua/README.md
       - plugins/lua/fxmanifest.lua
       - plugins/lua/server.lua

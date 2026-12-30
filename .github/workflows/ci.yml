@@ -35,6 +35,7 @@ jobs:
       - name: Test
         run: go test -race ./...
         env:
+          TRAPCAT_JAVA_TEST: "1"
           TRAPCAT_LUA_TEST: "1"
           TRAPCAT_TEST_MYSQL: 127.0.0.1:3306
       - name: Build
@@ -83,6 +84,17 @@ jobs:
           if grep -iE "warning|error" pawn.log; then exit 1; fi
           test -s example.amx
           cmp plugins/pawn/filterscript/trapcat.amx "$RUNNER_TEMP/before.amx"
+
+  # The same for the plugin in Java.
+  java:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compile
+        run: |
+          cp plugins/java/trapcat.jar "$RUNNER_TEMP/before.jar"
+          PATH="$JAVA_HOME_17_X64/bin:$PATH" make java
+          cmp plugins/java/trapcat.jar "$RUNNER_TEMP/before.jar"
 
   # Builds the setup for Windows as the release does, then installs it for real.
   setup-build:

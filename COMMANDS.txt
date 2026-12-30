@@ -21,7 +21,8 @@ PLAYERS ON YOUR SERVER
   also take an IP address.
   In the game only admins can use them: server (RCON) admins, the accounts under
   commands: admins: in the config, players your gamemode calls TrapcatAdmin for, and
-  on a server scripted in Lua those with the right "command".
+  on a server scripted in Lua those with the right "command", and on one with plugins in
+  Java operators and those with the permission "trapcat.command".
 
 
 Type everything below in a terminal on the computer that runs Trapcat.
@@ -66,7 +67,7 @@ BLOCKED BY MISTAKE
   trapcat untrust ID                stop trusting a player
 
 YOUR GAME SERVER
-  trapcat install-script FOLDER     put the ready-made script into the server's folder
+  trapcat install-script FOLDER     put the ready-made script or plugin into the server's folder
   trapcat server-bans               test reading the bans that your server makes
 
 VPN LISTS
@@ -77,6 +78,10 @@ VPN LISTS
 FOR SCRIPTS IN LUA
     exports.trapcat:ban(player, "cheating", 7, "Admin1")
                                     bans for 7 days, without a number forever, and kicks
+
+FOR PLUGINS IN JAVA
+    ((net.trapcat.Trapcat) Bukkit.getPluginManager().getPlugin("Trapcat")).ban("Tom", "cheating", 7, "Admin1");
+                                    bans for 7 days, 0 is forever, and kicks
 
 FOR SCRIPTS IN PAWN
   With the ready-made filterscript, in your gamemode:

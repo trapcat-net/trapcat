@@ -2,6 +2,19 @@
 
 Each release is a numbered build, from Build 1 on. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 20 · Paw
+
+A plugin for game servers with plugins in Java.
+
+### Features
+
+- **Plugin for game servers with plugins in Java:** checks players before they get in, follows the bans of the server's own `/ban`, and has the `/tcban` commands. `trapcat install-script` installs it. See [the guide](https://github.com/trapcat-net/trapcat/tree/main/plugins/java)
+
+### Notes
+
+- The panel `/tc` is not in the Java plugin yet
+- The database does not change
+
 ## Build 19 · Paw
 
 Bans can block an IP on the whole server, and there is a script for game servers in Lua.
