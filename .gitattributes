@@ -4,3 +4,6 @@
 plugins/java/src/** text eol=lf
 plugins/java/build.sh text eol=lf
 *.jar binary
+plugins/amxx/*.sma text eol=lf
+plugins/amxx/*.inc text eol=lf
+*.amxx binary

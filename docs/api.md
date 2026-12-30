@@ -284,7 +284,7 @@ you already have, the answer is `same`.
 ### Commands for your own game script
 
 `/tcban` and the [other commands](https://github.com/trapcat-net/trapcat/blob/main/COMMANDS.txt) need to
-know who is on the server. The scripts for servers in Pawn and Lua and the plugin in Java do this already. For another
+know who is on the server. The scripts for servers in Pawn and Lua and the plugins for Java and `.amxx` servers do this already. For another
 game, send `POST /v1/simple/sync` about once a second:
 
 | Field | Meaning |
