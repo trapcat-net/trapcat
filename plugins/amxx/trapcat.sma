@@ -523,7 +523,9 @@ loadWaiting()
 		trim(body);
 		if (body[0]) ArrayPushString(g_waiting, body);
 	}
-	if (file) fclose(file);
+	if (!file) return;
+	fclose(file);
+	delete_file(path); // or a ban that is lifted later would come back
 }
 
 // trapcat_ban(id, const reason[], days, const admin[]) for other plugins.
