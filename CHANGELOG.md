@@ -34,6 +34,7 @@ Plugins for two more kinds of game servers.
 ### Notes
 
 - The panel `/tc` is not in these plugins yet
+- Commands typed in the game and the ban menu were not tried yet with a real player on a server with `.amxx` plugins. Please [report](https://github.com/trapcat-net/trapcat/issues) what does not work
 - On servers that do not check accounts, both plugins work only with IP, name and signs such as a VPN, because anybody could use the account of somebody else
 - The database does not change
 
