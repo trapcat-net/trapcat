@@ -35,9 +35,31 @@ var lookalikes = map[rune]rune{
 	'с': 'c', 'т': 't', 'у': 'y', 'х': 'x', 'і': 'i', 'ј': 'j', 'ѕ': 's',
 	// Greek
 	'α': 'a', 'β': 'b', 'ε': 'e', 'ι': 'i', 'κ': 'k', 'ν': 'v', 'ο': 'o', 'ρ': 'p',
-	'τ': 't', 'υ': 'u', 'χ': 'x',
+	'τ': 't', 'υ': 'u', 'χ': 'x', 'η': 'n', 'γ': 'y', 'μ': 'u', 'σ': 'o', 'ω': 'w',
+	// Cyrillic of other languages, Armenian
+	'һ': 'h', 'ԁ': 'd', 'ԛ': 'q', 'ԝ': 'w', 'ӏ': 'l', 'օ': 'o', 'ո': 'n', 'ս': 'u', 'հ': 'h',
 	// Latin
-	'ı': 'i', 'ø': 'o', 'đ': 'd', 'ł': 'l',
+	'ı': 'i', 'ø': 'o', 'đ': 'd', 'ł': 'l', 'ħ': 'h', 'ŧ': 't', 'ɑ': 'a', 'ɡ': 'g', 'ɩ': 'i',
+	// Small capitals
+	'ᴀ': 'a', 'ʙ': 'b', 'ᴄ': 'c', 'ᴅ': 'd', 'ᴇ': 'e', 'ꜰ': 'f', 'ɢ': 'g', 'ʜ': 'h', 'ɪ': 'i', 'ᴊ': 'j', 'ᴋ': 'k',
+	'ʟ': 'l', 'ᴍ': 'm', 'ɴ': 'n', 'ᴏ': 'o', 'ᴘ': 'p', 'ǫ': 'q', 'ʀ': 'r', 'ꜱ': 's', 'ᴛ': 't', 'ᴜ': 'u', 'ᴠ': 'v',
+	'ᴡ': 'w', 'ʏ': 'y', 'ᴢ': 'z',
+}
+
+// capitals are Greek capital letters that look like another Latin letter than
+// the small ones do.
+var capitals = strings.NewReplacer("Α", "A", "Β", "B", "Ε", "E", "Ζ", "Z", "Η", "H", "Ι", "I", "Κ", "K", "Μ", "M",
+	"Ν", "N", "Ο", "O", "Ρ", "P", "Τ", "T", "Υ", "Y", "Χ", "X")
+
+// inBox returns the letter in a black circle or square, which Unicode does
+// not decompose.
+func inBox(r rune) (rune, bool) {
+	for _, a := range []rune{0x1F150, 0x1F170} {
+		if r >= a && r < a+26 {
+			return 'a' + r - a, true
+		}
+	}
+	return r, false
 }
 
 // numberTricks maps digits and symbols to the letter they stand for.
@@ -52,9 +74,12 @@ func PrepareName(name string) Name {
 	// NFKD splits accents from letters and turns styled letters, such
 	// as full-width or mathematical ones, into plain ones.
 	var folded []rune
-	for _, r := range norm.NFKD.String(strings.ToLower(norm.NFKD.String(name))) {
+	for _, r := range norm.NFKD.String(strings.ToLower(capitals.Replace(norm.NFKD.String(name)))) {
 		if unicode.Is(unicode.Mn, r) {
 			continue
+		}
+		if l, ok := inBox(r); ok {
+			r = l
 		}
 		if l, ok := lookalikes[r]; ok {
 			r = l

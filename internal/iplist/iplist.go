@@ -30,8 +30,8 @@ type Stats struct {
 }
 
 // Parse reads one IP address or CIDR prefix per line. Blank lines and
-// comments starting with # or ; are ignored, and invalid lines are
-// counted in Stats.Skipped instead of failing the whole list.
+// comments starting with # or ; are ignored, and invalid lines and
+// ranges that are far too wide are counted in Stats.Skipped instead of failing the whole list.
 func Parse(r io.Reader) (*Set, Stats, error) {
 	var (
 		st     Stats
@@ -68,6 +68,12 @@ func Parse(r io.Reader) (*Set, Stats, error) {
 	return set, st, nil
 }
 
+// The widest ranges that a list may have.
+const (
+	widest4 = 8
+	widest6 = 16
+)
+
 func parseSpan(s string) (span, bool) {
 	if strings.Contains(s, "/") {
 		p, err := netip.ParsePrefix(s)
@@ -79,6 +85,11 @@ func parseSpan(s string) (span, bool) {
 			if !p.IsValid() {
 				return span{}, false
 			}
+		}
+		// No provider has that much. A broken or bad list must not put half
+		// of the internet on it.
+		if (p.Addr().Is4() && p.Bits() < widest4) || (p.Addr().Is6() && p.Bits() < widest6) {
+			return span{}, false
 		}
 		p = p.Masked()
 		return span{lo: p.Addr(), hi: last(p)}, true

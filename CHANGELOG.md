@@ -20,6 +20,16 @@ Plugins for two more kinds of game servers.
 ### Fixes
 
 - Releases are built with Go 1.27.5. Earlier builds used Go 1.26.0, which has known vulnerabilities in its network and TLS code. Please update
+- A banned user could get in with a name longer than 256 bytes, because the check then ended with an error. Long names are cut now
+- Invisible characters, Greek letters, small capitals and letters in black boxes no longer hide the name of a banned user
+- A ban from your service is no longer lost if its reason or the name of the admin is too long or has a line break
+- Somebody who tries thousands of names no longer pushes the attempts and appeal codes of others out of the list
+- `tcban` with an IP, and commands with a number, no longer hit somebody else if a player has that IP or number as their name
+- A name full of emoji no longer stops the Discord message
+- Lists are never downloaded without encryption, also not after a redirect, and a range as wide as half of the internet in a list is ignored
+- **Linux:** other users of the server could read the database with IPs and names. The services also have fewer rights now. Copy the new files from `deploy/systemd`
+- **Windows:** the setup takes the data folder over if somebody without rights made it before
+- The log warns about requests with a wrong token, and about users with a local IP, which means that your service sends the IP of its proxy
 
 ### Notes
 

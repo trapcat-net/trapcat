@@ -64,18 +64,44 @@ func oneCharacter(id string) bool {
 	return n == 0 || first == '0' || n >= 8
 }
 
-// ParseName checks a name before it is stored with a ban.
+// ParseName makes a name safe to store and show. Users choose their names, so
+// a strange one is cleaned and not refused: otherwise a banned user could hide
+// behind a name that is too long or holds invisible characters.
 func ParseName(raw string) (string, error) {
-	name := strings.TrimSpace(raw)
-	switch {
-	case name == "":
+	name := strings.TrimSpace(strings.Map(func(r rune) rune {
+		// U+200C and U+200D belong to some languages and to emoji.
+		if r == unicode.ReplacementChar || unicode.IsControl(r) || (unicode.Is(unicode.Cf, r) && r != '\u200c' && r != '\u200d') {
+			return -1
+		}
+		return r
+	}, raw))
+	if name = strings.TrimSpace(Cut(name, MaxLength)); name == "" {
 		return "", errors.New("name is empty")
-	case len(name) > MaxLength:
-		return "", fmt.Errorf("name is longer than %d bytes", MaxLength)
-	case !Printable(name):
-		return "", errors.New("name contains control characters")
 	}
 	return name, nil
+}
+
+// Cut shortens s to at most n bytes without cutting a character in half.
+func Cut(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
+
+// CleanText makes a text such as a reason safe to store and show, in at most
+// n bytes. A line break becomes a space.
+func CleanText(s string, n int) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, strings.ToValidUTF8(s, "?"))
+	return strings.TrimSpace(Cut(strings.TrimSpace(s), n))
 }
 
 // Printable reports whether s is valid text that is safe to show in a

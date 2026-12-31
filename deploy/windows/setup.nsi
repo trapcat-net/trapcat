@@ -459,6 +459,13 @@ FunctionEnd
 ; ---- Install ----
 
 ; Do runs a command and notes for the last page if it fails.
+!macro TakeOver PATH
+  ${If} ${FileExists} "${PATH}"
+    !insertmacro Do "Taking over ${PATH}" '"$SYSDIR\icacls.exe" "${PATH}" /setowner *S-1-5-32-544 /L'
+    !insertmacro Do "Resetting the rights of ${PATH}" '"$SYSDIR\icacls.exe" "${PATH}" /reset /L'
+  ${EndIf}
+!macroend
+
 !macro Do WHAT COMMAND
   DetailPrint "${WHAT}..."
   nsExec::ExecToLog '${COMMAND}'
@@ -500,9 +507,15 @@ Section
   ; the computer must not read them. Before anything is written there:
   ; Windows (S-1-5-18) and administrators (S-1-5-32-544) may do everything,
   ; the service (S-1-5-19) and the person who installs may read and write.
+  ; Somebody without rights could have made the folder, or a file in it, before:
+  ; then it is theirs, and what they allowed there goes away first. Not with /T,
+  ; which would follow a link to another folder.
   CreateDirectory "${DATA}"
+  !insertmacro TakeOver "${DATA}"
   System::Call "advapi32::GetUserName(t .r1, *i ${NSIS_MAX_STRLEN})"
   !insertmacro Do "Protecting the data folder" '"$SYSDIR\icacls.exe" "${DATA}" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-19:(OI)(CI)M "$1:(OI)(CI)M"'
+  !insertmacro TakeOver "${DATA}\config.yaml"
+  !insertmacro TakeOver "${DATA}\trapcat.db"
 
   StrCpy $2 ""
   ${If} $Existing <> 1 ; those are only for a new config

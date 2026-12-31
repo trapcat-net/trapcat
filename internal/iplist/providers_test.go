@@ -92,3 +92,8 @@ func TestFetchProviders(t *testing.T) {
 		t.Fatalf("a bad download must keep the old file: %v", err)
 	}
 }
+
+func FuzzParseProviders(f *testing.F) {
+	f.Add("1.0.0.0\t1.0.0.255\t13335\tUS\tHOME-NET\n2001:db8::\t2001:db8::ffff\t1\tDE\tX")
+	f.Fuzz(func(_ *testing.T, list string) { _, _, _ = ParseProviders(strings.NewReader(list)) })
+}

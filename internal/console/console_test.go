@@ -286,3 +286,33 @@ func TestLimitsAndText(t *testing.T) {
 		t.Fatalf("%d kicks in one answer", n)
 	}
 }
+
+// A player must not get somebody else banned with a tricky name.
+func TestTrickyNames(t *testing.T) {
+	f := newFixture(t, Options{})
+	f.Sync("game", f.session, []Player{
+		{ID: 7, Serial: 1, Name: "192.0.2.3", IP: netip.MustParseAddr("192.0.2.7")},
+		{ID: 8, Serial: 1, Name: "2", IP: netip.MustParseAddr("192.0.2.8")},
+		{ID: 9, Serial: 1, Name: "9", IP: netip.MustParseAddr("192.0.2.9")},
+	}, nil)
+	f.want(false, "tcban 192.0.2.3 spam", "use their number: 7")
+	f.want(false, "tckick 2", "has a number as their name")
+	if bans, _ := f.store.Bans(context.Background()); len(bans) != 0 || len(f.kicks()) != 0 {
+		t.Fatalf("punished somebody else: %+v", bans)
+	}
+	f.want(true, "tckick 9", "(player 9)")
+	f.want(true, "tcban 7 spam", "Banned 192.0.2.3 (player 7)")
+}
+
+func FuzzRun(f *testing.F) {
+	for _, line := range []string{"tcban Tom", `tctban "Tom" 7d x`, "tccd 1 5", "tcunban ::1/64", "tcinfo #1.1@x", "/tchelp"} {
+		f.Add(line)
+	}
+	f.Fuzz(func(t *testing.T, line string) {
+		c := newFixture(t, Options{})
+		if text, _ := c.Run(context.Background(), line); text == "" {
+			t.Fatalf("%q: no answer", line)
+		}
+		_, _ = c.RunInGame(context.Background(), c.session, 0, 1, false, line)
+	})
+}

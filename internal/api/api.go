@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/trapcat-net/trapcat/internal/config"
@@ -44,6 +45,10 @@ type Server struct {
 	Log      *slog.Logger
 
 	list banList // for the simple API
+
+	refusedMu   sync.Mutex
+	refused     int       // wrong tokens since the last warning
+	lastRefused time.Time // when that was
 }
 
 // Handler returns the API's routes.
@@ -120,12 +125,26 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 		if !strings.EqualFold(scheme, "Bearer") || !s.validToken(token) {
+			s.warnToken(r)
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			s.writeError(w, http.StatusUnauthorized, "missing or wrong API token")
 			return
 		}
 		next(w, r)
 	}
+}
+
+// warnToken logs a request without the right token: a wrong setting, or
+// somebody who guesses. At most once a minute, so nobody can fill the log.
+func (s *Server) warnToken(r *http.Request) {
+	s.refusedMu.Lock()
+	defer s.refusedMu.Unlock()
+	s.refused++
+	if !s.lastRefused.IsZero() && time.Since(s.lastRefused) < time.Minute {
+		return
+	}
+	s.Log.WarnContext(r.Context(), "api: refused, the token is missing or wrong", "from", r.RemoteAddr, "times", s.refused)
+	s.refused, s.lastRefused = 0, time.Now()
 }
 
 // validToken reports whether token is the right one. Comparing hashes

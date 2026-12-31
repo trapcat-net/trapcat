@@ -59,6 +59,8 @@ jobs:
           go build -o trapcat ./cmd/trapcat
           go test -c -o firewall.test ./internal/firewall
           sudo deploy/systemd/test.sh ./firewall.test ./trapcat
+      - name: Run as services
+        run: sudo sh deploy/systemd/test-services.sh ./trapcat
 
   # The scripts for game servers must compile without warnings, and the
   # compiled one in the repository must be made from the source next to it.

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/trapcat-net/trapcat/internal/back"
 	"github.com/trapcat-net/trapcat/internal/event"
@@ -264,5 +265,27 @@ func TestDiscordBannedPlayerIsBack(t *testing.T) {
 	dec.Back, dec.Action = nil, score.Flag
 	if got := discordMessage(ev, dec); !strings.HasPrefix(got.Embeds[0].Title, "Would be blocked") {
 		t.Errorf("got %q", got.Embeds[0].Title)
+	}
+}
+
+// Discord refuses a message that is too long, so a name must not make it so.
+func TestDiscordNameCannotStopTheMessage(t *testing.T) {
+	for _, name := range []string{strings.Repeat("😀", 300), strings.Repeat("*", 300), "\u202egnp.exe", "\x01"} {
+		ev, dec := blocked("203.0.113.44", name)
+		dec.Signals[0].Reason = strings.Repeat("😀*", 300)
+		e := discordMessage(ev, dec).Embeds[0]
+		if n := len(utf16.Encode([]rune(e.Title))); n > 256 || strings.Contains(e.Title, "\u202e") {
+			t.Errorf("title of %d: %q", n, e.Title)
+		}
+		for _, f := range e.Fields {
+			if n := len(utf16.Encode([]rune(f.Value))); n > 1024 || n == 0 {
+				t.Errorf("%s has %d", f.Name, n)
+			}
+		}
+	}
+	for in, want := range map[string]string{"abc": "abc", "abcd": "ab…", "a😀b": "a…", "😀a": "😀a"} {
+		if got := truncate(in, 3); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
 	}
 }

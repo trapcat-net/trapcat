@@ -103,7 +103,7 @@ func (s *Server) simpleSync(w http.ResponseWriter, r *http.Request, form url.Val
 		left   []int
 	)
 	for line := range strings.Lines(form.Get("players")) {
-		f := strings.Split(strings.TrimRight(line, "\r\n"), "\t")
+		f := strings.SplitN(strings.TrimRight(line, "\r\n"), "\t", 5) // a name may hold a tab
 		id, err := strconv.Atoi(f[0])
 		if err != nil || id < 0 || id > maxPlayerID || (len(f) != 1 && len(f) != 5) {
 			s.writeText(w, http.StatusBadRequest, "error: players: each line must be a number, serial, IP, account and name, or only a number")

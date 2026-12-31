@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"slices"
 	"testing"
 	"time"
@@ -91,8 +92,36 @@ func TestOldestAttemptsAreDropped(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, err := st.Attempts(ctx, MaxAttempts+10)
-		if err != nil || len(got) != MaxAttempts || got[0].Name != "new" || got[len(got)-1].Name != "1" {
+		if err != nil || len(got) != MaxAttempts-dropAtOnce+1 || got[0].Name != "new" || got[len(got)-1].Name != "100" {
 			t.Fatalf("%s: got %d attempts, %v", name, len(got), err)
 		}
+	}
+}
+
+// Somebody who tries thousands of names must not make Trapcat forget the
+// appeal codes of others.
+func TestFloodKeepsOthers(t *testing.T) {
+	for name, flood := range map[string]func(i int) netip.Addr{
+		"one IP": func(int) netip.Addr { return netip.MustParseAddr("198.51.100.1") },
+		"one IPv6 network": func(i int) netip.Addr {
+			return netip.MustParseAddr(fmt.Sprintf("2001:db8:1:2::%x", i+1))
+		},
+	} {
+		ips := []netip.Addr{netip.MustParseAddr("203.0.113.7"), netip.MustParseAddr("203.0.113.8")}
+		for i := range MaxAttempts {
+			ips = append(ips, flood(i))
+		}
+		drop := crowded(ips, dropAtOnce)
+		if len(drop) != dropAtOnce || drop[0] || drop[1] || !drop[2] || !drop[1+dropAtOnce] {
+			t.Errorf("%s: dropped %v", name, drop)
+		}
+	}
+	// Many networks with few attempts each: the oldest go.
+	many := []netip.Addr{}
+	for i := range 500 {
+		many = append(many, netip.AddrFrom4([4]byte{203, 0, byte(i / 256), byte(i)}))
+	}
+	if drop := crowded(many, 3); len(drop) != 3 || !drop[0] || !drop[1] || !drop[2] {
+		t.Errorf("dropped %v", drop)
 	}
 }

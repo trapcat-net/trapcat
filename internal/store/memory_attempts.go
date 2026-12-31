@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"slices"
 	"time"
 )
@@ -30,8 +31,18 @@ func (m *Memory) RecordAttempt(_ context.Context, a Attempt) (string, error) {
 		a.ID, a.First, a.Tries, a.Code = m.lastID, a.Last, 1, newCode()
 	}
 	m.attempts = append(m.attempts, a)
-	if extra := len(m.attempts) - MaxAttempts; extra > 0 {
-		m.attempts = slices.Delete(m.attempts, 0, extra)
+	if len(m.attempts) > MaxAttempts {
+		ips := make([]netip.Addr, len(m.attempts))
+		for i, o := range m.attempts {
+			ips[i] = o.IP
+		}
+		drop, kept := crowded(ips, dropAtOnce), []Attempt{}
+		for i, o := range m.attempts {
+			if !drop[i] {
+				kept = append(kept, o)
+			}
+		}
+		m.attempts = kept
 	}
 	return a.Code, nil
 }

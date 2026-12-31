@@ -50,9 +50,23 @@ func TestBanNeverShortens(t *testing.T) {
 	}
 }
 
+// A ban must not get lost because of a text that comes with it.
+func TestBanCleansTexts(t *testing.T) {
+	m := store.NewMemory()
+	body, _ := json.Marshal(map[string]any{"ip": "203.0.113.7", "reason": "a\u001b[2J\nb" + strings.Repeat("x", 600),
+		"banned_by": strings.Repeat("ë", 60), "identifiers": map[string]string{"name": strings.Repeat("n", 300)}})
+	if rec := postBan(m, string(body), testToken); rec.Code != http.StatusCreated {
+		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+	b, err := m.Ban(context.Background(), netip.MustParseAddr("203.0.113.7"))
+	if err != nil || len(b.Reason) != maxReason || !strings.HasPrefix(b.Reason, "a [2J b") || b.By != strings.Repeat("ë", 32) || len(b.Names) != 1 {
+		t.Fatalf("got %+v %v", b, err)
+	}
+}
+
 func TestBanSkipsUnusableIdentifiers(t *testing.T) {
 	m := store.NewMemory()
-	rec := postBan(m, `{"ip":"203.0.113.7","identifiers":{"name":"a\nb","client_id":"unknown"}}`, testToken)
+	rec := postBan(m, `{"ip":"203.0.113.7","identifiers":{"name":"\n","client_id":"unknown"}}`, testToken)
 	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), "placeholder") || !strings.Contains(rec.Body.String(), `"expires":null`) {
 		t.Fatalf("got %d %s", rec.Code, rec.Body)
 	}
@@ -76,7 +90,6 @@ func TestBanErrors(t *testing.T) {
 		"no ip":           {`{"reason":"x"}`, testToken, store.NewMemory(), http.StatusBadRequest},
 		"negative":        {`{"ip":"1.1.1.1","duration_seconds":-1}`, testToken, store.NewMemory(), http.StatusBadRequest},
 		"too long":        {`{"ip":"1.1.1.1","duration_seconds":9223372036854775807}`, testToken, store.NewMemory(), http.StatusBadRequest},
-		"bad reason":      {`{"ip":"1.1.1.1","reason":"a\u001b[2Jb"}`, testToken, store.NewMemory(), http.StatusBadRequest},
 		"unknown attempt": {`{"attempt_id":9}`, testToken, store.NewMemory(), http.StatusNotFound},
 		"attempt and ip":  {`{"attempt_id":9,"ip":"1.1.1.1"}`, testToken, store.NewMemory(), http.StatusBadRequest},
 		"store fails":     {`{"ip":"1.1.1.1"}`, testToken, brokenBans{}, http.StatusInternalServerError},

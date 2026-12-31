@@ -31,10 +31,23 @@ function Service { Get-CimInstance Win32_Service -Filter "Name='Trapcat'" }
 if (Test-Path $data) { throw "$data exists; this test would delete it" }
 Set-NetFirewallProfile -All -Enabled True # CI runners have it off
 
+# Somebody without rights made the folder before
+function Plant([string]$path) {
+    icacls $path /grant '*S-1-5-32-545:F' | Out-Null
+    icacls $path /setowner '*S-1-5-32-545' | Out-Null
+}
+function Open([string]$path) {
+    $acl = Get-Acl $path
+    $acl.Owner -match 'Users$' -or ($acl.Access | Where-Object { "$($_.IdentityReference)" -match 'Users$|Everyone' })
+}
+New-Item -ItemType Directory $data | Out-Null
+Plant $data
+Check 'the folder is open to others' { Open $data }
+
 Install '/USE=server', '/DECOY=2222', '/NEVER=198.51.100.9'
 Check 'the service runs with few rights' { (Service).State -eq 'Running' -and (Service).StartName -match 'LocalService' -and (Service).StartMode -eq 'Auto' }
 Check 'the API answers' { (Ask 'bans').use -eq 'server' } 15
-Check 'other users cannot read the data' { -not ((Get-Acl "$data\config.yaml").Access | Where-Object { "$($_.IdentityReference)" -match 'Users$|Everyone' }) }
+Check 'other users cannot read the data' { -not (Open $data) -and -not (Open "$data\config.yaml") -and -not (Open "$data\trapcat.db") }
 Check 'the firewall lets scanners reach the decoy port' { Get-NetFirewallRule -DisplayName 'Trapcat decoy port' }
 Check 'the decoy port notices who connects' {
     $c = [Net.Sockets.TcpClient]::new('127.0.0.1', 2222); $c.Close()
@@ -70,7 +83,9 @@ Check 'the firewall starts again after a crash' { (Get-Service 'Trapcat Firewall
 Check 'it starts again after a crash' { (Service).State -eq 'Running' -and (Ask 'bans').bans.Count -eq 1 } 30
 
 $token = Token
+Plant "$data\config.yaml"
 Install '/USE=app'
+Check 'an update closes an open config' { -not (Open "$data\config.yaml") }
 Check 'an update keeps bans and token' { (Ask 'bans').use -eq 'app' -and (Ask 'bans').bans.Count -eq 1 -and (Token) -eq $token } 15
 
 function Uninstall {

@@ -48,6 +48,23 @@ not-an-ip
 	}
 }
 
+func TestTooWideRangesAreSkipped(t *testing.T) {
+	s, st := mustParse(t, "0.0.0.0/0\n128.0.0.0/1\n::/0\n2000::/3\n::ffff:0:0/96\n10.0.0.0/8\n")
+	if st.Skipped != 5 || st.Entries != 1 || s.Contains(netip.MustParseAddr("203.0.113.7")) || s.Contains(netip.MustParseAddr("2001:db8::1")) {
+		t.Fatalf("stats = %+v", st)
+	}
+}
+
+func FuzzParse(f *testing.F) {
+	f.Add("10.0.0.0/24\n::ffff:1.2.3.4/100 # x\n2001:db8::/32;")
+	f.Fuzz(func(t *testing.T, list string) {
+		s, st, err := Parse(strings.NewReader(list))
+		if err == nil && (st.Ranges > st.Entries || (st.Entries == 0) != (s.Len() == 0)) {
+			t.Fatalf("stats = %+v", st)
+		}
+	})
+}
+
 func TestMergeOverlappingAndTouching(t *testing.T) {
 	s, st := mustParse(t, "10.0.0.0/25\n10.0.0.128/25\n10.0.0.64/26\n10.0.2.0/24\n10.0.0.5\n")
 	if st.Ranges != 2 {
@@ -59,10 +76,14 @@ func TestMergeOverlappingAndTouching(t *testing.T) {
 }
 
 func TestEdgesOfAddressSpace(t *testing.T) {
-	s, _ := mustParse(t, "0.0.0.0/0\n")
+	var all strings.Builder
+	for i := range 256 {
+		fmt.Fprintf(&all, "%d.0.0.0/8\n", i)
+	}
+	s, _ := mustParse(t, all.String())
 	for _, ip := range []string{"0.0.0.0", "255.255.255.255", "8.8.8.8"} {
 		if !s.Contains(netip.MustParseAddr(ip)) {
-			t.Fatalf("0.0.0.0/0 should contain %s", ip)
+			t.Fatalf("the whole address space should contain %s", ip)
 		}
 	}
 	if s.Contains(netip.MustParseAddr("2001:db8::1")) {

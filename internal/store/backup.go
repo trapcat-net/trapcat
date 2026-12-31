@@ -40,7 +40,14 @@ func backup(ctx context.Context, db *sql.DB, path string, version int) error {
 	if copied, err := fileVersion(ctx, tmp); err != nil || copied != version {
 		return err
 	}
-	return os.Rename(tmp, target)
+	if err := os.Rename(tmp, target); err != nil {
+		// Windows refuses this while another trapcat process makes or reads
+		// the same backup. That one is as good.
+		if copied, readErr := fileVersion(ctx, target); readErr != nil || copied != version {
+			return err
+		}
+	}
+	return nil
 }
 
 // fileVersion returns the schema version of the database at path.

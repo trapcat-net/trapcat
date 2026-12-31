@@ -94,7 +94,6 @@ func TestBadRequests(t *testing.T) {
 		"unknown service":   {`{"ip":"1.1.1.1","service":"nope"}`, http.StatusBadRequest},
 		"ambiguous service": {`{"ip":"1.1.1.1"}`, http.StatusBadRequest},
 		"empty id name":     {`{"ip":"1.1.1.1","service":"website","identifiers":{"":"x"}}`, http.StatusBadRequest},
-		"long id":           {`{"ip":"1.1.1.1","service":"website","identifiers":{"name":"` + strings.Repeat("x", 257) + `"}}`, http.StatusBadRequest},
 		"many ids":          {`{"ip":"1.1.1.1","service":"website","identifiers":` + string(manyJSON) + `}`, http.StatusBadRequest},
 		"too large":         {`{"ip":"` + strings.Repeat("1", maxBody) + `"}`, http.StatusRequestEntityTooLarge},
 	}
@@ -109,6 +108,15 @@ func TestBadRequests(t *testing.T) {
 				t.Fatal("a bad request must not reach the pipeline")
 			}
 		})
+	}
+}
+
+// The user chooses the name, so a long one must not stop the check.
+func TestLongNameIsChecked(t *testing.T) {
+	j := &fakeJudge{}
+	rec := post(j, `{"ip":"1.1.1.1","identifiers":{"name":"`+strings.Repeat("x", 5000)+`"}}`, game)
+	if rec.Code != http.StatusOK || len(j.got) != 1 {
+		t.Fatalf("got %d %s, events %d", rec.Code, rec.Body, len(j.got))
 	}
 }
 

@@ -21,10 +21,9 @@ import (
 // Limits on what a caller may send. Names and IDs come from users, so
 // they are untrusted even when the calling service is not.
 const (
-	maxBody            = 16 << 10
-	maxIdentifiers     = 16
-	maxIdentifierKey   = 32
-	maxIdentifierValue = 256
+	maxBody          = 16 << 10
+	maxIdentifiers   = 16
+	maxIdentifierKey = 32
 )
 
 type connectionRequest struct {
@@ -151,16 +150,15 @@ func parseIP(s string) (netip.Addr, error) {
 	return ip.Unmap(), nil
 }
 
+// checkIdentifiers looks at what the service chooses. The values come from
+// users, who must not be able to stop the check with a strange one.
 func checkIdentifiers(ids map[string]string) error {
 	if len(ids) > maxIdentifiers {
 		return fmt.Errorf("identifiers: at most %d are allowed", maxIdentifiers)
 	}
-	for k, v := range ids {
+	for k := range ids {
 		if k == "" || len(k) > maxIdentifierKey {
 			return fmt.Errorf("identifiers: names must be 1-%d bytes long", maxIdentifierKey)
-		}
-		if len(v) > maxIdentifierValue {
-			return fmt.Errorf("identifiers: %q is longer than %d bytes", k, maxIdentifierValue)
 		}
 	}
 	return nil

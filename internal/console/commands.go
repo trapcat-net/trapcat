@@ -119,8 +119,13 @@ func (c *Console) find(from caller, who string) (target, error) {
 	}
 	id, err := strconv.Atoi(who)
 	found := match(func(t target) bool { return err == nil && t.ID == id })
-	if len(found) == 0 {
-		found = match(func(t target) bool { return strings.EqualFold(t.Name, who) })
+	named := match(func(t target) bool { return strings.EqualFold(t.Name, who) })
+	switch {
+	case len(found) == 0:
+		found = named
+	case slices.ContainsFunc(named, func(t target) bool { return t.ref() != found[0].ref() }):
+		// A player who is called "5" must not get player 5 banned.
+		return target{}, refusal(fmt.Sprintf("%s has a number as their name. Use a part of the other name, or the window.", named[0]))
 	}
 	if len(found) == 0 {
 		found = match(func(t target) bool { return strings.Contains(strings.ToLower(t.Name), strings.ToLower(who)) })
@@ -207,6 +212,12 @@ func (c *Console) ban(ctx context.Context, from caller, who string, d time.Durat
 	onlyIP := err == nil
 	var t target
 	if onlyIP {
+		// Somebody who takes the IP of another user as their name must not
+		// get that user banned.
+		if i := slices.IndexFunc(c.online(from), func(t target) bool { return strings.EqualFold(t.Name, who) }); i >= 0 {
+			t = c.online(from)[i]
+			return "", refusal(fmt.Sprintf("%s has an IP as their name. To ban the player, use their number: %d", t, t.ID))
+		}
 		b.IP = ip.WithZone("").Unmap()
 	} else {
 		if t, err = c.findToPunish(from, who); err != nil {

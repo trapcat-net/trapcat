@@ -39,11 +39,17 @@ curl -s http://127.0.0.1:8787/v1/connections \
   -d '{"ip": "203.0.113.7", "service": "game-server", "identifiers": {"name": "Tom", "client_id": "a1b2c3"}}'
 ```
 
+**Behind a proxy**, such as a CDN, a load balancer or nginx, every visitor seems to have the
+IP of the proxy. Send the visitor's own IP, which the proxy passes on in a header. Accept that header only
+from your own proxy and take the entry that your proxy added, usually the last one in
+`X-Forwarded-For`: visitors can send the header too, and would get in with any IP they like, or get
+somebody else banned.
+
 | Field | Required | Meaning |
 |---|---|---|
 | `ip` | yes | The user's IPv4 or IPv6 address, without a port |
 | `service` | if you protect more than one | A service name from `protect` in the config |
-| `identifiers` | no | What your service knows about the user. Use `name` and `client_id` where you can. At most 16, names up to 32 bytes, values up to 256 bytes |
+| `identifiers` | no | What your service knows about the user. Use `name` and `client_id` where you can. At most 16, names up to 32 bytes. Of a `name` the first 256 bytes count |
 
 Trapcat compares `name` and `client_id` with those of banned users. Other
 identifiers are accepted but not used yet.
@@ -114,7 +120,7 @@ Errors look like `{"error": "what went wrong"}`.
 
 Use a short timeout, such as one second, and call the API without blocking your
 service's main loop. Then decide what a missing answer means. Treat a timeout, a
-refused connection and status 500 the same way:
+refused connection and every status other than 200 the same way:
 
 1. **Check your own copy of the ban list** and refuse the user if their IP is in
    it. This keeps known IPs out during an outage. Fetch
@@ -141,8 +147,8 @@ curl -s http://127.0.0.1:8787/v1/bans \
 | Field | Required | Meaning |
 |---|---|---|
 | `ip` | yes | The user's IP address. `trapcat unban` uses it to lift the ban |
-| `reason` | no | Up to 512 bytes, shown to admins |
-| `banned_by` | no | The admin who bans, up to 64 bytes, shown to other admins |
+| `reason` | no | Shown to admins. Cut after 512 bytes |
+| `banned_by` | no | The admin who bans, shown to other admins. Cut after 64 bytes |
 | `duration_seconds` | no | How long the ban lasts. Leave it out to ban forever |
 | `identifiers` | no | `name` and `client_id`, as in `/v1/connections` |
 

@@ -60,6 +60,8 @@ type Agent struct {
 	// Console carries out the commands of admins, or is nil.
 	Console *console.Console
 
+	localIP sync.Once // warns about users with a local IP
+
 	networks networks       // who owns an address, for reports
 	lists    []*watchedList // downloaded lists, reloaded when their files change
 }
@@ -193,6 +195,11 @@ func (a *Agent) learnClientID(ctx context.Context, ev event.Event, t *store.Trus
 // nothing else is enough to block, it returns an error instead of letting
 // the user in, so that the service uses its own copy of the ban list.
 func (a *Agent) Handle(ctx context.Context, ev event.Event) (score.Decision, error) {
+	if ev.IP.IsLoopback() || ev.IP.Unmap().IsPrivate() {
+		a.localIP.Do(func() {
+			a.Log.WarnContext(ctx, "a user has a local IP. If your service is behind a proxy, it must send the IP of the visitor and not of the proxy", "ip", ev.IP, "service", ev.Service)
+		})
+	}
 	if d, ok := a.cooldown(ctx, ev); ok {
 		return d, nil
 	}

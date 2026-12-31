@@ -15,6 +15,12 @@ func TestCompare(t *testing.T) {
 		{"José", "jose", Same},
 		{"Tom", "Ｔｏｍ", Same},       // full-width letters
 		{"Tomcat", "Тоmсаt", Same}, // Cyrillic Т, о, с, а
+		{"Tommy", "ΤΟΜΜΥ", Same},   // Greek capital letters
+		{"Henry", "ΗΕΝRY", Same},
+		{"Tommy", "ᴛᴏᴍᴍʏ", Same},
+		{"Tommy", "🅃🄾🄼🄼🅈", Same},
+		{"Tommy", "🆃🅾🅼🅼🆈", Same},
+		{"Tommy", "🅣🅞🅜🅜🅨", Same},
 		{"Tom", "T0m", Similar},
 		{"Tom", "Tom_99", Similar},
 		{"Tom", "Toommm", Similar},
@@ -72,7 +78,16 @@ func TestParseName(t *testing.T) {
 	if n, err := ParseName(" Tom "); err != nil || n != "Tom" {
 		t.Fatalf("got %q %v", n, err)
 	}
-	for _, bad := range []string{"", " ", "a\x1b[31mb", "a\nb", "\xff\xfe", strings.Repeat("x", 257)} {
+	// Nobody hides behind a name that is too long or has invisible parts.
+	for raw, want := range map[string]string{
+		"To\x01m\n": "Tom", "\u202eTom": "Tom", "T\u200bo\ufeffm": "Tom", "To\xffm": "Tom", "a\x1b[31mb": "a[31mb",
+		strings.Repeat("x", 300): strings.Repeat("x", 256), strings.Repeat("ë", 200): strings.Repeat("ë", 128), "👩\u200d💻": "👩\u200d💻",
+	} {
+		if n, err := ParseName(raw); err != nil || n != want {
+			t.Errorf("%q: got %q %v, want %q", raw, n, err, want)
+		}
+	}
+	for _, bad := range []string{"", " ", "\x00\x01", "\xff\xfe", "\u200b\u200b"} {
 		if _, err := ParseName(bad); err == nil {
 			t.Errorf("%q should be refused", bad)
 		}
@@ -86,6 +101,22 @@ func FuzzCompare(f *testing.F) {
 		x, y := PrepareName(a), PrepareName(b)
 		if Compare(x, y) != Compare(y, x) {
 			t.Fatalf("Compare(%q, %q) depends on the order", a, b)
+		}
+	})
+}
+
+func FuzzParseName(f *testing.F) {
+	f.Add("Tom\u202e\x00")
+	f.Fuzz(func(t *testing.T, raw string) {
+		n, err := ParseName(raw)
+		if err == nil && (n == "" || len(n) > MaxLength || !Printable(n)) {
+			t.Fatalf("%q became %q", raw, n)
+		}
+		if again, err2 := ParseName(n); err == nil && (err2 != nil || again != n) {
+			t.Fatalf("%q became %q, then %q", raw, n, again)
+		}
+		if c := CleanText(raw, 100); len(c) > 100 || !Printable(c) {
+			t.Fatalf("%q became %q", raw, c)
 		}
 	})
 }

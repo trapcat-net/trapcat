@@ -2,9 +2,11 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"time"
 
 	"github.com/trapcat-net/trapcat/internal/identity"
@@ -55,12 +57,46 @@ func (s *SQLite) RecordAttempt(ctx context.Context, a Attempt) (string, error) {
 		a.IP.Unmap().String(), a.Service, a.Name, string(a.ClientID), a.Action, a.Score, string(reasons), last, last, newCode(), report).Scan(&code); err != nil {
 		return "", err
 	}
-	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM attempts WHERE id IN (SELECT id FROM attempts ORDER BY last DESC, id DESC LIMIT -1 OFFSET ?)`,
-		MaxAttempts); err != nil {
+	if err := dropCrowded(ctx, tx); err != nil {
 		return "", err
 	}
 	return code, tx.Commit()
+}
+
+// dropCrowded makes room if there are too many attempts.
+func dropCrowded(ctx context.Context, tx *sql.Tx) error {
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM attempts`).Scan(&n); err != nil || n <= MaxAttempts {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, ip FROM attempts ORDER BY last, id`)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []int64
+	var ips []netip.Addr
+	for rows.Next() {
+		var id int64
+		var text string
+		if err := rows.Scan(&id, &text); err != nil {
+			return err
+		}
+		ip, err := parseStoredIP(text)
+		if err != nil {
+			return err
+		}
+		ids, ips = append(ids, id), append(ips, ip)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range crowded(ips, n-MaxAttempts+dropAtOnce-1) {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM attempts WHERE id = ?`, ids[i]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 const attemptQuery = `SELECT id, ip, service, name, client_id, action, score, reasons, first, last, tries, code, back FROM attempts`

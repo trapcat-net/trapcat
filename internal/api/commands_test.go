@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -186,4 +187,31 @@ func TestPanel(t *testing.T) {
 	if code, _ := form(s, "/v1/simple/panel", "player", "0", "serial", "1", "dialog", "0", "button", "0", "row", "0", "input", strings.Repeat("x", maxCommand+1)); code != http.StatusBadRequest {
 		t.Fatalf("got %d", code)
 	}
+}
+
+// FuzzSimple sends odd forms to every address of the simple API. Nothing
+// that a player or a script sends may crash it or fail inside.
+func FuzzSimple(f *testing.F) {
+	f.Add("1\t1\t192.0.2.1\t1\tTom\n2", "/tcban 1 7d x", "Tom\t\x00\xff", 5, 1)
+	f.Add("", "tctban \"", "\u202e", -1, 0)
+	f.Fuzz(func(t *testing.T, players, command, text string, a, b int) {
+		s := commandServer()
+		s.Judge = &fakeJudge{}
+		_, session := form(s, "/v1/simple/sync")
+		session = strings.TrimSpace(session)
+		form(s, "/v1/simple/sync", "session", session, "players", "1\t1\t192.0.2.1\t1\tBoss")
+		n, m := fmt.Sprint(a), fmt.Sprint(b)
+		for _, c := range [][]string{
+			{"sync", "session", session, "players", players, "utf8", m},
+			{"command", "session", session, "player", "1", "serial", "1", "admin", "1", "command", command, "utf8", m},
+			{"panel", "session", session, "player", "1", "serial", "1", "admin", "1", "dialog", n, "button", "1", "row", m, "input", text},
+			{"connection", "ip", "192.0.2.1", "name", text, "client_id", command},
+			{"ban", "ip", "192.0.2.1", "name", text, "reason", command, "banned_by", text, "duration_seconds", n},
+			{"bans", "offset", n, "limit", m},
+		} {
+			if code, got := form(s, "/v1/simple/"+c[0], c[1:]...); code >= 500 {
+				t.Fatalf("%q: %d %q", c, code, got)
+			}
+		}
+	})
 }

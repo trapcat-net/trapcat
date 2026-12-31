@@ -180,3 +180,9 @@ func TestFileIsReadOnlyWhenItChanges(t *testing.T) {
 		t.Errorf("got %+v %v %v", r, changed, err)
 	}
 }
+
+func FuzzParseFile(f *testing.F) {
+	f.Add([]byte(`[{"ip":"192.0.2.1","name":"Tom"}]`))
+	f.Add([]byte("192.0.2.1 [12/30/26 | 12:00:00] Tom - BAN\nbanip 0 192.0.2.7\n"))
+	f.Fuzz(func(_ *testing.T, data []byte) { _, _ = parseFile(data) })
+}

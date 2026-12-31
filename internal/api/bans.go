@@ -104,12 +104,6 @@ func newBan(req wire.BanRequest, now time.Time) (store.Ban, []string, error) {
 	if err != nil {
 		return store.Ban{}, nil, err
 	}
-	if len(req.Reason) > maxReason || !identity.Printable(req.Reason) {
-		return store.Ban{}, nil, fmt.Errorf("reason: must be plain text of at most %d bytes", maxReason)
-	}
-	if len(req.BannedBy) > maxName || !identity.Printable(req.BannedBy) {
-		return store.Ban{}, nil, fmt.Errorf("banned_by: must be plain text of at most %d bytes", maxName)
-	}
 	if req.DurationSeconds < 0 || req.DurationSeconds > maxBanDuration {
 		return store.Ban{}, nil, fmt.Errorf("duration_seconds: must be between 0 (forever) and %d", maxBanDuration)
 	}
@@ -117,7 +111,8 @@ func newBan(req wire.BanRequest, now time.Time) (store.Ban, []string, error) {
 		return store.Ban{}, nil, err
 	}
 
-	b := store.Ban{IP: ip, Reason: req.Reason, By: req.BannedBy, Created: now}
+	// A long reason or a line break in it must not cost the ban.
+	b := store.Ban{IP: ip, Reason: identity.CleanText(req.Reason, maxReason), By: identity.CleanText(req.BannedBy, maxName), Created: now}
 	if req.DurationSeconds > 0 {
 		b.Expires = now.Add(time.Duration(req.DurationSeconds) * time.Second)
 	}

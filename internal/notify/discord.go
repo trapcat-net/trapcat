@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode"
+	"unicode/utf16"
 
 	"github.com/trapcat-net/trapcat/internal/event"
 	"github.com/trapcat-net/trapcat/internal/identity"
@@ -260,8 +261,8 @@ func discordMessage(ev event.Event, dec score.Decision) discordPayload {
 	} else if dec.Trial {
 		title, color = "Would be blocked (trial mode)", colorBlock
 	}
-	name := ev.Identifier(event.IDName)
-	if name == "" {
+	name, err := identity.ParseName(ev.Identifier(event.IDName))
+	if err != nil {
 		name = "unknown"
 	}
 	reasons := make([]string, 0, len(dec.Signals))
@@ -323,7 +324,7 @@ func backMessage(ev event.Event, dec score.Decision) discordPayload {
 		AllowedMentions: map[string][]any{"parse": {}},
 		Embeds: []discordEmbed{{
 			Title:       truncate(escape(r.Title()), 256),
-			Description: strings.Join(lines, "\n"),
+			Description: truncate(strings.Join(lines, "\n"), 4096),
 			Color:       colorBlock,
 			Fields:      fields,
 			Timestamp:   ev.Time.UTC().Format(time.RFC3339),
@@ -339,6 +340,7 @@ func escape(s string) string {
 		switch {
 		case unicode.IsControl(r):
 			b.WriteRune(' ')
+		case unicode.Is(unicode.Cf, r) && r != '\u200d': // invisible, or turns the text around
 		case strings.ContainsRune("\\*_~`|>#[]()<@:-", r):
 			b.WriteRune('\\')
 			b.WriteRune(r)
@@ -349,11 +351,17 @@ func escape(s string) string {
 	return b.String()
 }
 
-// truncate shortens s to at most n runes.
+// truncate shortens s to at most n characters as Discord counts them: an
+// emoji is two (UTF-16). Discord refuses a message that is too long.
 func truncate(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
+	size, cut := 0, 0 // cut is where s ends if it is too long
+	for i, r := range s {
+		if size <= n-1 {
+			cut = i
+		}
+		if size += max(utf16.RuneLen(r), 1); size > n {
+			return s[:cut] + "…"
+		}
 	}
-	return string(r[:n-1]) + "…"
+	return s
 }
