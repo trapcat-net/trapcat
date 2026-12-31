@@ -13,7 +13,6 @@ const (
 	creditsHeight = 270
 	creditsLine   = 25
 	creditsSpeed  = 40 * time.Millisecond // per pixel
-	creditsPause  = 50                    // steps before the cover starts to move
 	coverWidth    = 386                   // of icons/cover.png, as wide as the box with its border
 	coverHeight   = 196
 )
@@ -40,7 +39,6 @@ type credits struct {
 	box   *tk.CanvasWidget
 	cover *tk.Img
 	done  chan struct{}
-	pause int // steps left before it moves
 	at    int // where the top of the cover is
 }
 
@@ -55,7 +53,6 @@ func (v *view) toggleCredits() {
 		box:   v.app.page.Canvas(tk.Width(creditsWidth), tk.Height(creditsHeight), tk.Background("black"), tk.Relief("raised"), tk.Borderwidth(3), tk.Highlightthickness(0)),
 		cover: v.app.icons.get("cover"),
 		done:  make(chan struct{}),
-		pause: creditsPause,
 	}
 	v.credits = c
 	tk.Place(c.box, tk.Relx(0.5), tk.Rely(0.5), tk.Anchor("center"))
@@ -87,10 +84,6 @@ func (c *credits) close() {
 // step moves everything up, as at the end of a film. After the last name it
 // starts again from below.
 func (c *credits) step() {
-	if c.pause > 0 {
-		c.pause--
-		return
-	}
 	if c.at--; c.at < -coverHeight-(len(creditLines())+1)*creditsLine {
 		c.at = creditsHeight
 	}

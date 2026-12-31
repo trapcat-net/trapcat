@@ -6,15 +6,17 @@ on:
 
 permissions:
   contents: write
+  id-token: write # these two are for the proof of origin
+  attestations: write
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Work out build number and codename
@@ -30,7 +32,7 @@ jobs:
       - name: Test
         run: go test ./...
       - name: Build archives
-        uses: goreleaser/goreleaser-action@v7
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: "~> v2"
           args: release --clean --skip=publish,validate
@@ -43,6 +45,13 @@ jobs:
           SETUP="trapcat-setup_build-${BUILD}_windows.exe"
           deploy/windows/build.sh "$BUILD" dist/trapcat_windows_amd64*/trapcat.exe dist/trapcat-gui_windows_amd64*/trapcat-gui.exe "dist/$SETUP"
           (cd dist && sha256sum "$SETUP" >> checksums.txt)
+      - name: Prove that the files were built here
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/trapcat-setup_*.exe
       - name: Publish release
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag \
