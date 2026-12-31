@@ -17,6 +17,10 @@ Plugins for two more kinds of game servers.
 - **Proof of origin:** you can check that a download was built on GitHub from the public code: `gh attestation verify FILE --repo trapcat-net/trapcat`
 - Every change is checked for libraries with known vulnerabilities, and the tools that build a release are pinned to exact versions
 
+### Fixes
+
+- Releases are built with Go 1.27.5. Earlier builds used Go 1.26.0, which has known vulnerabilities in its network and TLS code. Please update
+
 ### Notes
 
 - The panel `/tc` is not in these plugins yet
