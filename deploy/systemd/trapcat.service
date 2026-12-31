@@ -12,6 +12,9 @@ StateDirectory=trapcat
 # it holds IPs and names: not for other users of the server
 StateDirectoryMode=0750
 UMask=0077
+# it holds IPs and names: not for other users of the server
+StateDirectoryMode=0750
+UMask=0077
 NoNewPrivileges=true
 ProtectSystem=strict
 # read-only and not true, for a ban file in the folder of a game server

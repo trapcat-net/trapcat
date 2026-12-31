@@ -9,6 +9,9 @@ ExecStart=/usr/local/bin/trapcat firewall --config /etc/trapcat/config.yaml
 Restart=on-failure
 RestartSec=5
 StateDirectory=trapcat
+# it holds IPs and names: not for other users of the server
+StateDirectoryMode=0750
+UMask=0077
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
