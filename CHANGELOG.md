@@ -14,6 +14,8 @@ Plugins for two more kinds of game servers.
 ### Changes
 
 - The box with the names, behind the logo in the admin window, opens with a cover instead of a black screen
+- **Proof of origin:** you can check that a download was built on GitHub from the public code: `gh attestation verify FILE --repo trapcat-net/trapcat`
+- Every change is checked for libraries with known vulnerabilities, and the tools that build a release are pinned to exact versions
 
 ### Notes
 

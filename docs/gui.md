@@ -127,3 +127,4 @@ It works for Trapcat on this computer. On another server, run `trapcat setup --u
 
 The program is not signed yet, so Windows and macOS may warn the first time you
 open it. You can compare the download with `checksums.txt` from the release.
+[SECURITY.md](https://github.com/trapcat-net/trapcat/blob/main/SECURITY.md#checking-a-download) shows how to check where it was built.

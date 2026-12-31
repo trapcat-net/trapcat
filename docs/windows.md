@@ -8,6 +8,7 @@ Trapcat, which then runs in the background, and the [admin window](https://githu
 
 The setup is not signed yet, so Windows may say that the publisher is unknown. You can compare
 the file with `checksums.txt` from the release.
+[SECURITY.md](https://github.com/trapcat-net/trapcat/blob/main/SECURITY.md#checking-a-download) shows how to check where it was built.
 
 ## What do you protect?
 
