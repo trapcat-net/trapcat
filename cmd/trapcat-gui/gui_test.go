@@ -330,7 +330,7 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 		return err
 	}
 	if err := eventually(func() error {
-		if c := a.view.credits; c == nil || c.at > creditsHeight-60 {
+		if c := a.view.credits; c == nil || c.at > -10 {
 			return errors.New("the credits do not move")
 		}
 		return nil
@@ -339,7 +339,7 @@ func drive(a *app, c *client.Client, m *store.Memory) error {
 	}
 	snap("credits")
 	if err := onTk(func() error {
-		for range creditsHeight + (len(creditLines())+2)*creditsLine {
+		for range creditsHeight + coverHeight + (len(creditLines())+2)*creditsLine {
 			a.view.credits.step()
 		}
 		a.view.toggleCredits()
