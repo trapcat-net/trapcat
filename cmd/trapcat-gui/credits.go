@@ -13,6 +13,9 @@ const (
 	creditsHeight = 270
 	creditsLine   = 25
 	creditsSpeed  = 40 * time.Millisecond // per pixel
+	creditsPause  = 50                    // steps before the cover starts to move
+	coverWidth    = 386                   // of icons/cover.png, as wide as the box with its border
+	coverHeight   = 196
 )
 
 type creditLine struct {
@@ -22,7 +25,7 @@ type creditLine struct {
 
 func creditLines() []creditLine {
 	return []creditLine{
-		{"TRAPCAT", true}, {"Build " + version.Build + " · " + version.Codename, false}, {},
+		{"Build " + version.Build + " · " + version.Codename, false}, {},
 		{"Created by:", true}, {"Andi", false}, {},
 		{"VPN lists:", true}, {"X4BNet", false}, {"IPLocate.io", false}, {},
 		{"Tor list:", true}, {"The Tor Project", false}, {},
@@ -31,11 +34,14 @@ func creditLines() []creditLine {
 	}
 }
 
-// credits is the black box behind the logo, where the names move up.
+// credits is the black box behind the logo, where the cover and the names
+// move up.
 type credits struct {
-	box  *tk.CanvasWidget
-	done chan struct{}
-	at   int // where the first line is
+	box   *tk.CanvasWidget
+	cover *tk.Img
+	done  chan struct{}
+	pause int // steps left before it moves
+	at    int // where the top of the cover is
 }
 
 // toggleCredits opens the box, or closes it if it is open.
@@ -46,9 +52,10 @@ func (v *view) toggleCredits() {
 		return
 	}
 	c := &credits{
-		box:  v.app.page.Canvas(tk.Width(creditsWidth), tk.Height(creditsHeight), tk.Background("black"), tk.Relief("raised"), tk.Borderwidth(3), tk.Highlightthickness(0)),
-		done: make(chan struct{}),
-		at:   creditsHeight - 2*creditsLine, // the first name is already there
+		box:   v.app.page.Canvas(tk.Width(creditsWidth), tk.Height(creditsHeight), tk.Background("black"), tk.Relief("raised"), tk.Borderwidth(3), tk.Highlightthickness(0)),
+		cover: v.app.icons.get("cover"),
+		done:  make(chan struct{}),
+		pause: creditsPause,
 	}
 	v.credits = c
 	tk.Place(c.box, tk.Relx(0.5), tk.Rely(0.5), tk.Anchor("center"))
@@ -77,19 +84,26 @@ func (c *credits) close() {
 	tk.Destroy(c.box)
 }
 
-// step moves the names up, as at the end of a film. After the last one they
-// start again from below.
+// step moves everything up, as at the end of a film. After the last name it
+// starts again from below.
 func (c *credits) step() {
-	if c.at--; c.at < -len(creditLines())*creditsLine {
-		c.at = creditsHeight + creditsLine
+	if c.pause > 0 {
+		c.pause--
+		return
+	}
+	if c.at--; c.at < -coverHeight-(len(creditLines())+1)*creditsLine {
+		c.at = creditsHeight
 	}
 	c.draw()
 }
 
 func (c *credits) draw() {
 	c.box.Delete("all")
+	if c.at > -coverHeight {
+		c.box.CreateImage(0, c.at, tk.Image(c.cover), tk.Anchor("nw"))
+	}
 	for i, l := range creditLines() {
-		y := c.at + i*creditsLine
+		y := c.at + coverHeight + (i+1)*creditsLine
 		if l.text == "" || y < -creditsLine || y > creditsHeight+creditsLine {
 			continue
 		}
@@ -97,6 +111,6 @@ func (c *credits) draw() {
 		if l.heading {
 			color, weight = "#46d26e", "bold"
 		}
-		c.box.CreateText(creditsWidth/2, y, tk.Txt(l.text), tk.Fill(color), tk.Font("Arial", 13, weight))
+		c.box.CreateText(coverWidth/2, y, tk.Txt(l.text), tk.Fill(color), tk.Font("Arial", 13, weight))
 	}
 }

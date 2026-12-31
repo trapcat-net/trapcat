@@ -11,6 +11,10 @@ Plugins for two more kinds of game servers.
 - **Plugin for game servers with plugins in Java:** checks players before they get in, follows the bans of the server's own `/ban`, and has the `/tcban` commands. `trapcat install-script` installs it. See [the guide](https://github.com/trapcat-net/trapcat/tree/main/plugins/java)
 - **Plugin for game servers with `.amxx` plugins:** checks players as they connect, follows the bans that admins make with commands and menus, and has the `tcban` commands. `trapcat install-script` installs it. See [the guide](https://github.com/trapcat-net/trapcat/tree/main/plugins/amxx)
 
+### Changes
+
+- The box with the names, behind the logo in the admin window, opens with a cover instead of a black screen
+
 ### Notes
 
 - The panel `/tc` is not in these plugins yet
