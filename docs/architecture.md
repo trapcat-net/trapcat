@@ -280,4 +280,6 @@ plugins/pawn/       include and filterscript for game servers scripted in Pawn
 
 Each public release is a numbered **build**: Build 1, Build 2, and so on, with
 the git tag `build-1`, `build-2`, … Pushing such a tag publishes the release.
+Only the newest build has downloads: `deploy/release/retire.sh` takes them away
+from the older ones, after it has checked the new files.
 A codename spans many builds: **Paw** first, then **Tom**.

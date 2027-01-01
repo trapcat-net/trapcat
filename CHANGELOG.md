@@ -30,6 +30,7 @@ For websites and cloud servers, and the panel in more games. **If you use the sc
 
 ### Notes
 
+- Only the newest build has downloads from now on. Older builds keep their page with the changes
 - The database does not change
 
 ## Build 20 · Paw

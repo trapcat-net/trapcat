@@ -12,15 +12,16 @@ We aim to reply within 7 days.
 
 ## Supported versions
 
-Trapcat is in early development. Only the latest `main` branch receives fixes.
+Only the newest build receives fixes, and only the newest build has downloads.
+Please update when a new one comes out.
 
 ## Checking a download
 
-From Build 20 on, each release file has a proof that GitHub built it from the
+Each release file has a proof that GitHub built it from the
 code in this repository. With the [GitHub CLI](https://cli.github.com):
 
 ```sh
-gh attestation verify trapcat-setup_build-20_windows.exe --repo trapcat-net/trapcat
+gh attestation verify trapcat-setup_build-N_windows.exe --repo trapcat-net/trapcat
 ```
 
 `checksums.txt` in the release only shows that a download is complete and

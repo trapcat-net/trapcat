@@ -59,3 +59,7 @@ jobs:
             dist/*.tar.gz dist/*.zip dist/trapcat-setup_*.exe dist/checksums.txt
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Only the newest build has downloads
+        run: bash deploy/release/retire.sh "$BUILD"
+        env:
+          GH_TOKEN: ${{ github.token }}
