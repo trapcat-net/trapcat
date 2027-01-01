@@ -44,6 +44,7 @@ func (s *Server) simple(next func(http.ResponseWriter, *http.Request, url.Values
 		// Only the body counts: a token in the URL would end up in logs.
 		form := r.PostForm
 		if !s.validToken(form.Get("token")) {
+			s.warnToken(r)
 			s.writeText(w, http.StatusUnauthorized, "error: missing or wrong API token")
 			return
 		}

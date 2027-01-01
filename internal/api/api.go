@@ -44,7 +44,8 @@ type Server struct {
 	Console  *console.Console      // carries out commands; nil turns them off
 	Log      *slog.Logger
 
-	list banList // for the simple API
+	list  banList   // for the simple API
+	gates gateCache // for web servers
 
 	refusedMu   sync.Mutex
 	refused     int       // wrong tokens since the last warning
@@ -56,6 +57,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", s.health)
 	mux.HandleFunc("POST /v1/connections", s.auth(s.connection))
+	mux.HandleFunc("GET /v1/gate", s.auth(s.gate))
 	mux.HandleFunc("GET /v1/attempts", s.auth(s.attempts))
 	mux.HandleFunc("GET /v1/trusted", s.auth(s.trusted))
 	mux.HandleFunc("POST /v1/trusted", s.auth(s.trust))

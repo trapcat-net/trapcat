@@ -40,6 +40,7 @@ func cmdSetup(e env, args []string) error {
 	fs.BoolVar(&o.Trial, "trial", false, "only report whom trapcat would block")
 	block := fs.Bool("firewall", false, "a ban blocks the IP on the whole computer (default for server, on Linux and Windows)")
 	never := fs.String("never-block", "", "your own IP, which the firewall never blocks; several with commas")
+	fs.StringVar(&o.Listen, "listen", "", "where your service reaches Trapcat (default 127.0.0.1:8787, only this computer)")
 	fs.StringVar(&o.DataDir, "data", config.DataDir, "folder for the database and the lists")
 	fs.Usage = usageOf(e, fs, "Usage: trapcat setup --use game|app|server [--port PORT] [--config FILE]",
 		"Writes a config file. If there is one already, only what it is used for changes.")
@@ -94,7 +95,7 @@ func cmdSetup(e env, args []string) error {
 	case config.UseGame:
 		fmt.Fprintln(e.stdout, "Next, for a game server scripted in Pawn or Lua, or with plugins in Java: trapcat install-script DIR")
 	case config.UseApp:
-		fmt.Fprintln(e.stdout, "Next, let your website or app ask Trapcat about each user: docs/api.md")
+		fmt.Fprintln(e.stdout, "Next, let your website or app ask Trapcat about each user. For nginx, PHP and Node.js it is ready: plugins/web")
 	case config.UseServer:
 		fmt.Fprintln(e.stdout, "Trapcat records who connects to the decoy port, and you decide whom to ban.")
 	}

@@ -62,6 +62,31 @@ jobs:
       - name: Run as services
         run: sudo sh deploy/systemd/test-services.sh ./trapcat
 
+  # The files for websites, with real programs, and the container.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: PHP and Node.js
+        run: go test -v ./plugins/web
+        env:
+          TRAPCAT_WEB_TEST: "1"
+      - name: nginx
+        run: |
+          command -v nginx || { sudo apt-get update -q && sudo apt-get install -qy nginx; }
+          go build -o trapcat ./cmd/trapcat
+          sudo sh plugins/web/test-nginx.sh ./trapcat
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and try the container
+        run: sh deploy/docker/test.sh
+
   # The scripts for game servers must compile without warnings, and the
   # compiled one in the repository must be made from the source next to it.
   pawn:

@@ -270,6 +270,7 @@ internal/store/     Store interface, SQLite and in-memory stores, schema migrati
 internal/version/   build information
 internal/watch/     alerts when the agent stops answering
 internal/wire/      JSON types shared by the API and its client
+plugins/web/        for websites: PHP, Node.js and nginx
 plugins/java/       plugin for game servers with plugins in Java
 plugins/lua/        script for game servers scripted in Lua
 plugins/pawn/       include and filterscript for game servers scripted in Pawn

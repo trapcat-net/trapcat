@@ -48,6 +48,7 @@ archives:
       - COMMANDS.txt
       - docs/firewall.md
       - docs/honeypot.md
+      - docs/docker.md
       - docs/windows.md
       - docs/server-bans.md
       - CHANGELOG.md
@@ -62,6 +63,10 @@ archives:
       - plugins/lua/README.md
       - plugins/lua/fxmanifest.lua
       - plugins/lua/server.lua
+      - plugins/web/README.md
+      - plugins/web/trapcat.php
+      - plugins/web/trapcat.mjs
+      - plugins/web/nginx.conf
       - plugins/pawn/README.md
       - plugins/pawn/trapcat.inc
       - plugins/pawn/example.pwn

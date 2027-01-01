@@ -103,6 +103,10 @@ to appeal, and it says nothing about the reasons. The admin looks it up with
 `trapcat appeal CODE` or in the admin window. It is missing if
 `storage.keep_attempts_days` is 0, because Trapcat then remembers no attempts.
 
+### Ready-made files
+
+For PHP, Node.js and nginx you need no code of your own: see [plugins/web](https://github.com/trapcat-net/trapcat/tree/main/plugins/web).
+
 ### Errors
 
 Errors look like `{"error": "what went wrong"}`.
@@ -132,6 +136,15 @@ refused connection and every status other than 200 the same way:
 
 The copy only knows IPs. Names, client IDs and VPN lists are not checked while
 Trapcat is down, so also run [`trapcat watch`](#get-v1health) to hear about it.
+
+## GET /v1/gate
+
+For a web server or proxy that can ask about each request before it passes it on. It sends the IP of the
+visitor in the header `X-Real-IP`, and the service as `?service=` if you protect more than one.
+
+The answer is an empty 204 if the visitor may go on and 403 if not. `X-Trapcat-Action` has the
+action and `X-Trapcat-Code` the appeal code. An answer is kept for 10 seconds or until a ban changes. Names and accounts are not
+known here, so also check users when they log in.
 
 ## POST /v1/bans
 

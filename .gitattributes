@@ -4,3 +4,7 @@
 plugins/java/src/** text eol=lf
 plugins/java/build.sh text eol=lf
 *.jar binary
+# Linux runs or reads these.
+*.sh text eol=lf
+deploy/systemd/* text eol=lf
+Dockerfile text eol=lf

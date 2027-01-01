@@ -26,6 +26,7 @@ type Options struct {
 	DecoyPort int    // of the honeypot; 0 is off
 	Lists     bool   // check VPN, datacenter and Tor lists
 	Trial     bool   // only report
+	Listen    string // of the API; empty is a free port on this computer only
 	DataDir   string // for the database and the lists
 
 	Firewall   string   // config.FirewallNone if empty
@@ -58,14 +59,17 @@ func Create(path string, o Options) error {
 	if o.DecoyPort != 0 && o.DecoyPort == svc.Port && svc.Protocol == "tcp" {
 		return fmt.Errorf("port %d is what you protect, so it cannot be the decoy port", svc.Port)
 	}
-	api, err := freePort(8787)
-	if err != nil {
-		return err
+	if o.Listen == "" {
+		port, err := freePort(8787)
+		if err != nil {
+			return err
+		}
+		o.Listen = fmt.Sprintf("127.0.0.1:%d", port)
 	}
 	secret := make([]byte, 32)
 	_, _ = rand.Read(secret) // never fails
 
-	text := render(o, svc, api, hex.EncodeToString(secret))
+	text := render(o, svc, hex.EncodeToString(secret))
 	cfg := config.Default()
 	if err := yaml.Unmarshal([]byte(text), &cfg); err != nil {
 		return err
@@ -97,7 +101,7 @@ func freePort(first int) (int, error) {
 	return 0, fmt.Errorf("ports %d to %d are all in use, so there is none for the API", first, first+9)
 }
 
-func render(o Options, svc config.Service, api int, token string) string {
+func render(o Options, svc config.Service, token string) string {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 	line("# Trapcat configuration, made by trapcat setup. Restart Trapcat after a change.")
@@ -130,7 +134,7 @@ func render(o Options, svc config.Service, api int, token string) string {
 	line("")
 	line("# Your service and the admin window talk to Trapcat here. Keep the token secret.")
 	line("api:")
-	line("  listen: 127.0.0.1:%d", api)
+	line("  listen: %s", quote(o.Listen))
 	line("  token: %s", token)
 	if o.DecoyPort != 0 {
 		line("")

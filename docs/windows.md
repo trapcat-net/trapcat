@@ -15,7 +15,7 @@ the file with `checksums.txt` from the release.
 | Choice | What you get | What you still have to do |
 |---|---|---|
 | **Game server** | Everything: who is online, kick, cooldown, ban, commands in the game | Turn the script on in the config of the game server. For a server that is not scripted in Pawn or Lua and has no plugins in Java, use the [API](https://github.com/trapcat-net/trapcat/blob/main/docs/api.md) |
-| **Website or app** | Bans by account, name and IP, for anything with user accounts | Let it ask Trapcat about each user, with the [API](https://github.com/trapcat-net/trapcat/blob/main/docs/api.md) |
+| **Website or app** | Bans by account, name and IP, for anything with user accounts | Let it ask Trapcat about each user: with the [ready-made files](https://github.com/trapcat-net/trapcat/tree/main/plugins/web) for PHP, Node.js and nginx, or the [API](https://github.com/trapcat-net/trapcat/blob/main/docs/api.md) |
 | **Cloud server** | A [decoy port](https://github.com/trapcat-net/trapcat/blob/main/docs/honeypot.md) that records who scans your server. A ban [blocks the IP](https://github.com/trapcat-net/trapcat/blob/main/docs/firewall.md) on the whole server | Put your own IP into the setup, so that you never lock yourself out. Ban whom you do not want |
 | **Custom** | You choose the port and each part | |
 

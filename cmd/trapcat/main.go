@@ -147,7 +147,11 @@ func cli(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 func flags(e env, name string) (*flag.FlagSet, *string) {
 	fs := flag.NewFlagSet("trapcat "+name, flag.ContinueOnError)
 	fs.SetOutput(e.stderr)
-	path := fs.String("config", config.DefaultPath, "path to the config file")
+	usual := config.DefaultPath
+	if env := os.Getenv("TRAPCAT_CONFIG"); env != "" {
+		usual = env // for containers
+	}
+	path := fs.String("config", usual, "path to the config file")
 	return fs, path
 }
 

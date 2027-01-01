@@ -1,0 +1,22 @@
+# Trapcat next to your app. Start it with: docker compose up -d
+# The port is not published: only containers in this file reach Trapcat.
+services:
+  trapcat:
+    build: https://github.com/trapcat-net/trapcat.git#main
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TRAPCAT_USE: app # or game
+    volumes:
+      - trapcat:/data
+
+  # your-app:
+  #   image: ...
+  #   environment:
+  #     TRAPCAT_ADDRESS: trapcat:8787
+  #     TRAPCAT_TOKEN: ${TRAPCAT_TOKEN} # from: docker compose exec trapcat grep token: /data/config.yaml
+
+volumes:
+  trapcat:
