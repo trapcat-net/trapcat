@@ -60,7 +60,9 @@ check "a visitor" 'the site 200' 203.0.113.7 /
 check "a banned one gets a code" 'You cannot use this site. To appeal, send us this code: ???-??? 403' 203.0.113.7 /
 check "but not on open pages" 'the site 200' 203.0.113.7 /open/
 check "others get in" 'the site 200' 203.0.113.8 /
-check "nobody calls the check from outside" '*404' 203.0.113.8 /_trapcat
+# From outside, the check says the same to everybody, so nobody can ask it about an IP.
+check "the check tells a banned one nothing" '204' 203.0.113.7 /_trapcat
+check "nor anybody else" '204' 203.0.113.8 /_trapcat
 "$trapcat" unban 203.0.113.7 --config "$dir/config.yaml"
 check "an unban" 'the site 200' 203.0.113.7 /
 "$trapcat" ban 203.0.113.7 --config "$dir/config.yaml"
