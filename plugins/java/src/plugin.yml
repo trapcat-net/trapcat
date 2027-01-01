@@ -1,10 +1,13 @@
 name: Trapcat
 main: net.trapcat.Trapcat
-version: '20'
+version: '21'
 api-version: '1.13'
 description: Keeps banned players out who come back with a new IP or name.
 website: https://github.com/trapcat-net/trapcat
 commands:
+  tc:
+    description: The panel of Trapcat, in the chat
+    usage: /tc [NUMBER]
   tcban:
     description: Ban a player forever
     usage: /tcban PLAYER [REASON]
@@ -34,6 +37,7 @@ permissions:
     description: All commands of Trapcat
     default: op
     children:
+      trapcat.command.tc: true
       trapcat.command.tcban: true
       trapcat.command.tctban: true
       trapcat.command.tckick: true

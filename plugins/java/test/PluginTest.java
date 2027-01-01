@@ -257,6 +257,10 @@ public final class PluginTest {
         check("only admins may use commands", run(5, () -> has(CHAT, "Tom: \u00a7a[Trapcat]\u00a7r You may not use this command.")));
         type(boss, "tcinfo Tom");
         check("an admin gets an answer", run(5, () -> has(CHAT, "192.0.2.7")));
+        type(boss, "tc");
+        check("the panel is in the chat", run(5, () -> has(CHAT, "1. Players online (")));
+        type(boss, "tc 1");
+        check("and takes a number", run(5, () -> has(CHAT, ". Tom (player ")));
         type(boss, "tcban Tom cheating \u00eb");
         check("a ban kicks", run(5, () -> has(KICKED, "Tom: ")));
         String why = login("Other", tom, "198.51.100.20");

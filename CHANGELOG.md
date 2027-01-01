@@ -4,13 +4,14 @@ Each release is a numbered build, from Build 1 on. Codenames span many builds: *
 
 ## Build 21 · Paw
 
-For websites and cloud servers.
+For websites and cloud servers, and the panel in more games.
 
 ### Features
 
 - **Websites in PHP and Node.js:** one file to copy, and two lines at the login. A banned account is recognized from any IP. See [the guide](https://github.com/trapcat-net/trapcat/tree/main/plugins/web)
 - **Any site behind nginx:** nginx asks Trapcat about the IP of each visitor, without programming. Other web servers can use the new `GET /v1/gate`
 - **Container:** Trapcat for Docker, without root, with its own daily download of the lists. See [docs/docker.md](https://github.com/trapcat-net/trapcat/blob/main/docs/docker.md)
+- **The panel `/tc` in every game:** on servers scripted in Lua and with plugins in Java it is in the chat. Answer with `/tc 1`, `/tc 2` and so on. Players download nothing
 - `trapcat setup --listen` sets where the API listens, and `TRAPCAT_CONFIG` where the config is
 
 ### Fixes

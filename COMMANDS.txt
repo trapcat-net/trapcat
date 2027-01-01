@@ -6,7 +6,8 @@ PLAYERS ON YOUR SERVER
   window. In a terminal on the computer that runs Trapcat: trapcat tcban ...
 
   /tc                               open the panel: players online, who came back, bans
-                                    (only in the game, with the script for Pawn)
+                                    (only in the game). In Pawn it is a window. Elsewhere it is
+                                    in the chat: answer with /tc 1, /tc 2 ... or /tc back
   /tcban PLAYER [REASON]            ban forever
   /tctban PLAYER TIME [REASON]      ban for some time: 30m, 12h, 7d; only a number is days
   /tckick PLAYER [REASON]           kick

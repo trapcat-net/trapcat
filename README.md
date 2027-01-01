@@ -143,7 +143,7 @@ You see it in the admin window, on Discord, with `trapcat back` and in the log. 
 
 With the script for game servers in [Pawn](plugins/pawn/) or [Lua](plugins/lua/), or the plugin for [Java](plugins/java/) servers, admins can act without leaving the game. The same commands work without the slash in the **Terminal** tab of the admin window, and on the server as `trapcat tcban ...`.
 
-**`/tc` opens a panel** (Pawn only for now): who is online, who came back, and all bans. Pick a player to kick or ban them with a few clicks. Or type a command:
+**`/tc` opens a panel**, as a window on servers in Pawn and in the chat elsewhere: who is online, who came back, and all bans. Pick a player to kick or ban them with a few clicks or numbers. Or type a command:
 
 | Command | What it does |
 |---|---|

@@ -61,7 +61,8 @@ Who may use them:
 - or only with one command: `trapcat.command.tckick`
 - the accounts under `commands: admins:` in the Trapcat config, written as the UUID with dashes
 
-The panel `/tc` is not in this plugin yet.
+**`/tc` opens a panel** in the chat: who is online, which banned players came back, and all bans. Answer with a
+number: `/tc 1`, then for example `/tc 2` for the second player. `/tc back` goes back. Only you see it.
 
 ## Settings
 

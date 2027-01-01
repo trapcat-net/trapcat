@@ -84,6 +84,9 @@ func (c *Console) RunInGame(ctx context.Context, sessionID string, id, serial in
 	if refused != "" {
 		return refused, false
 	}
+	if word, rest := cut(line); strings.EqualFold(strings.TrimPrefix(word, "/"), "tc") {
+		return c.panelInChat(ctx, sessionID, id, serial, vouched, rest)
+	}
 	return c.run(ctx, from, line)
 }
 
@@ -111,6 +114,9 @@ func (c *Console) run(ctx context.Context, from caller, line string) (string, bo
 	word, rest := cut(line)
 	name := strings.ToLower(strings.TrimPrefix(word, "/"))
 	i := slices.IndexFunc(commands, func(cmd command) bool { return cmd.name == name })
+	if name == "tc" {
+		return "The panel works only in the game.", false
+	}
 	if i < 0 {
 		return "Unknown command. Type tchelp to see all commands.", false
 	}

@@ -323,7 +323,7 @@ When a player types a command, send `POST /v1/simple/command` with `session`, `p
 their client ID must be under `commands: admins:` in the config. Show the answer only to that player: it can
 hold an IP address. Both answers use the Windows-1252 code page, or UTF-8 if you send `utf8=1`.
 
-For the panel `/tc`, send `POST /v1/simple/panel` with `session`, `player`, `serial` and `admin` as above, and:
+The panel `/tc` works with this request too, as text in the chat. To show it in windows of your game instead, send `POST /v1/simple/panel` with `session`, `player`, `serial` and `admin` as above, and:
 
 | Field | Meaning |
 |---|---|

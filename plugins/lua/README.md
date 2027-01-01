@@ -41,8 +41,8 @@ By hand: copy `fxmanifest.lua` and `server.lua` into `resources/trapcat`, and pu
 
 ## Commands
 
-`/tcban`, `/tctban`, `/tckick`, `/tccd`, `/tcunban`, `/tcinfo` and `/tchelp` work in the chat, and without the slash in the
-console of the server. [All commands](https://github.com/trapcat-net/trapcat/blob/main/COMMANDS.txt)
+`/tc`, `/tcban`, `/tctban`, `/tckick`, `/tccd`, `/tcunban`, `/tcinfo` and `/tchelp` work in the chat, and all but `/tc` also
+without the slash in the console of the server. [All commands](https://github.com/trapcat-net/trapcat/blob/main/COMMANDS.txt)
 
 Who may use them:
 
@@ -50,7 +50,8 @@ Who may use them:
 - or only with one command: `add_ace group.moderator command.tckick allow`
 - the accounts under `commands: admins:` in the Trapcat config, written as `license:...`
 
-The panel `/tc` is not in this script yet.
+**`/tc` opens a panel** in the chat: who is online, which banned players came back, and all bans. Answer with a
+number: `/tc 1`, then for example `/tc 2` for the second player. `/tc back` goes back. Only you see it.
 
 ## Settings
 

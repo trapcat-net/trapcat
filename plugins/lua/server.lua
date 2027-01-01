@@ -334,7 +334,7 @@ local function command(name)
 		end)
 	end, false)
 end
-for _, name in ipairs({ 'tcban', 'tctban', 'tckick', 'tccd', 'tcunban', 'tcinfo', 'tcplayers', 'tchelp' }) do command(name) end
+for _, name in ipairs({ 'tc', 'tcban', 'tctban', 'tckick', 'tccd', 'tcunban', 'tcinfo', 'tcplayers', 'tchelp' }) do command(name) end
 
 CreateThread(function()
 	if token == '' then
