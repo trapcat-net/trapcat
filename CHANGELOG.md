@@ -2,6 +2,16 @@
 
 Each release is a numbered build, from Build 1 on. Codenames span many builds: **Paw**, then **Tom**.
 
+## Build 22 · Paw
+
+### Features
+
+- **IPv6 next to a ban:** many homes have 256 networks to switch between. Somebody who comes from the same block as a banned user is now flagged if something else fits too, such as a similar name or a new account right after the ban. The address alone does nothing, because some providers share a block between homes
+
+### Notes
+
+- The database does not change
+
 ## Build 21 · Paw
 
 For websites and cloud servers, and the panel in more games. **If you use the script for servers in Lua, please update.**

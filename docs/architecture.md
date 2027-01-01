@@ -163,6 +163,12 @@ and is stored under the first address of it. Networks that unrelated people shar
 (link-local, private, NAT64 and Teredo addresses) are banned by exact address.
 Attempts keep the exact address.
 
+Many providers give a home a whole block of 256 such networks (a `/56`), and the router may get
+another one after a restart. A ban does not cover the block, because with other providers
+it belongs to several homes. An address next to a banned network gets the signal `near_banned_ip`
+(+30) instead. Alone it does nothing, but it flags together with the same or a similar name,
+or for a new user right after the ban. It is skipped on VPN, datacenter and Tor lists.
+
 ## When the agent is down
 
 A service that gets no answer decides on its own, so an outage is a way in.
@@ -217,7 +223,7 @@ never block on their own. They do block together with, for example, a banned IP
 - Only bans on a known user count, meaning a name or client ID is in the ban.
   An IP alone says too little about who might come back.
 - `same_provider` is skipped for addresses on a VPN, datacenter or Tor list,
-  because strangers share those, and for the banned network itself.
+  because strangers share those, and for the banned network itself and the ones next to it.
 - For the first 7 days nobody is called new, since every regular would be.
 - Users without a client ID are not judged.
 

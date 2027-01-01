@@ -41,3 +41,26 @@ func NetworkString(ip netip.Addr) string {
 	}
 	return n.String()
 }
+
+// ipv6BlockBits is what internet providers usually give one home: 256
+// networks, and the router can change to another one of them at any time.
+// Some give less, so a block can also belong to several homes.
+const ipv6BlockBits = 56
+
+// Neighbors returns the other networks in the same block as ip. There are
+// none for IPv4 and for addresses whose network is a single one.
+func Neighbors(ip netip.Addr) []netip.Prefix {
+	own := Network(ip)
+	if own.Bits() != ipv6HomeBits || !own.Addr().Is6() {
+		return nil
+	}
+	first := netip.PrefixFrom(own.Addr(), ipv6BlockBits).Masked().Addr().As16()
+	out := make([]netip.Prefix, 0, 1<<(ipv6HomeBits-ipv6BlockBits)-1)
+	for i := range 1 << (ipv6HomeBits - ipv6BlockBits) {
+		first[ipv6BlockBits/8] = byte(i)
+		if n := netip.PrefixFrom(netip.AddrFrom16(first), ipv6HomeBits); n != own {
+			out = append(out, n)
+		}
+	}
+	return out
+}

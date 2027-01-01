@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -232,6 +233,61 @@ func TestConcurrentUse(t *testing.T) {
 		}
 		if bans, _ := s.Bans(ctx); len(bans) != 50 {
 			t.Fatalf("want 50 bans, got %d", len(bans))
+		}
+	})
+}
+
+func BenchmarkBanNear(b *testing.B) {
+	s, err := OpenSQLite(ctx, filepath.Join(b.TempDir(), "trapcat.db"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	bans := make([]Ban, 20_000)
+	for i := range bans {
+		bans[i] = Ban{IP: netip.AddrFrom16([16]byte{0x20, 0x01, 0x0d, 0xb8, byte(i >> 8), byte(i), 1, 1}), Created: t0}
+	}
+	if err := s.SetServerBans(ctx, bans); err != nil {
+		b.Fatal(err)
+	}
+	for b.Loop() {
+		if _, err := s.BanNear(ctx, netip.MustParseAddr("2001:db8:1:102::1")); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func TestBanNear(t *testing.T) {
+	forEach(t, func(t *testing.T, s Store, c *clock) {
+		me := netip.MustParseAddr("2001:db8:1:2a7::99")
+		near := func() string {
+			t.Helper()
+			b, err := s.BanNear(ctx, me)
+			if errors.Is(err, ErrNotFound) {
+				return ""
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			return b.Range() + " " + b.Reason + " " + strings.Join(b.Names, ",")
+		}
+		for _, ip := range []string{"2001:db8:1:2a7::1", "2001:db8:1:300::1", "2001:db8:1:1ff::1", "203.0.113.7"} {
+			_ = s.AddBan(ctx, Ban{IP: netip.MustParseAddr(ip), Created: t0})
+		}
+		if got := near(); got != "" {
+			t.Fatalf("its own network and other blocks are not near: %s", got)
+		}
+		_ = s.AddBan(ctx, Ban{IP: netip.MustParseAddr("2001:db8:1:200::1"), Reason: "old", Created: t0})
+		_ = s.AddBan(ctx, Ban{IP: netip.MustParseAddr("2001:db8:1:2ff::5"), Reason: "new", Names: []string{"Tom"}, Created: t0.Add(time.Minute), Expires: t0.Add(time.Hour)})
+		if got := near(); got != "2001:db8:1:2ff::/64 new Tom" {
+			t.Errorf("the newest: got %q", got)
+		}
+		c.set(t0.Add(2 * time.Hour))
+		if got := near(); got != "2001:db8:1:200::/64 old " {
+			t.Errorf("after one expired: got %q", got)
+		}
+		if _, err := s.BanNear(ctx, ip1); !errors.Is(err, ErrNotFound) {
+			t.Errorf("IPv4 has no neighbors: %v", err)
 		}
 	})
 }

@@ -109,6 +109,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*Agent, erro
 	for _, l := range lists {
 		a.Collectors = append(a.Collectors, l)
 	}
+	a.Collectors = append(a.Collectors, signals.Neighbor{Bans: st, Listed: a.networks.listed})
 	if a.KeepSeen > 0 {
 		a.Collectors = append(a.Collectors, signals.Newcomer{Store: st, Provider: providers, Listed: a.networks.listed})
 	}

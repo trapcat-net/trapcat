@@ -121,7 +121,7 @@ By default a ban-list match alone flags but does not block: IPs are shared, so b
 
 Banning an IP again never shortens the ban. To shorten one, `trapcat unban` it first.
 
-A ban on an IPv6 address covers its whole `/64` network. One home connection gets all of those addresses, so switching to another one does not help.
+A ban on an IPv6 address covers its whole `/64` network. One home connection gets all of those addresses, so switching to another one does not help. Addresses right next to that network are a small hint too: they count only together with other evidence, such as a similar name.
 
 ## Banned player is back
 

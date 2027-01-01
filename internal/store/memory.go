@@ -200,6 +200,26 @@ func (m *Memory) Ban(_ context.Context, ip netip.Addr) (Ban, error) {
 	return Ban{}, ErrNotFound
 }
 
+// BanNear implements Store.
+func (m *Memory) BanNear(_ context.Context, ip netip.Addr) (Ban, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var newest memoryBan
+	found := false
+	for _, n := range identity.Neighbors(ip) {
+		for _, server := range []bool{false, true} {
+			b, ok := m.bans[memoryKey{n.Addr(), server}]
+			if ok && b.Active(m.now()) && (!found || b.Created.After(newest.Created)) {
+				newest, found = b, true
+			}
+		}
+	}
+	if !found {
+		return Ban{}, ErrNotFound
+	}
+	return newest.at(m.now()), nil
+}
+
 func (m *Memory) Bans(_ context.Context) ([]Ban, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

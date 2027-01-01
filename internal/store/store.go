@@ -148,6 +148,9 @@ type Store interface {
 	// Ban returns the active ban for ip, or ErrNotFound. Trapcat's own ban
 	// comes before one from the game server.
 	Ban(ctx context.Context, ip netip.Addr) (Ban, error)
+	// BanNear returns the newest active ban on one of identity.Neighbors,
+	// or ErrNotFound.
+	BanNear(ctx context.Context, ip netip.Addr) (Ban, error)
 	// BanByClientID returns the newest active ban with that client ID,
 	// or ErrNotFound.
 	BanByClientID(ctx context.Context, id identity.ClientID) (Ban, error)

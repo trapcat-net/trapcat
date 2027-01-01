@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -263,6 +264,21 @@ const identityQuery = `SELECT ip, server, kind, value FROM ban_identities WHERE 
 
 func (s *SQLite) Ban(ctx context.Context, ip netip.Addr) (Ban, error) {
 	return s.oneBan(ctx, banQuery+` AND ip = ? ORDER BY server`, s.now().UnixNano(), key(ip).String())
+}
+
+// BanNear implements Store.
+func (s *SQLite) BanNear(ctx context.Context, ip netip.Addr) (Ban, error) {
+	near := identity.Neighbors(ip)
+	if len(near) == 0 {
+		return Ban{}, ErrNotFound
+	}
+	args := make([]any, 0, len(near)+1)
+	args = append(args, s.now().UnixNano())
+	for _, n := range near {
+		args = append(args, n.Addr().String())
+	}
+	in := strings.Repeat(", ?", len(near))[2:]
+	return s.oneBan(ctx, banQuery+` AND ip IN (`+in+`) ORDER BY created DESC, server LIMIT 1`, args...)
 }
 
 func (s *SQLite) BanByClientID(ctx context.Context, id identity.ClientID) (Ban, error) {

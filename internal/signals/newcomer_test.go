@@ -34,6 +34,8 @@ func TestNewcomer(t *testing.T) {
 		"days after the ban":          {"new", 30 * day, 0, 5 * day, "10.0.0.1", false, "10.0.9.9", "new_user", 5},
 		"here before the ban":         {"new", 30 * day, 10 * minute, 5 * minute, "10.0.0.1", false, "10.0.9.9", "new_user", 5},
 		"same IP":                     {"new", 30 * day, 0, 5 * minute, "10.0.0.1", false, "10.0.0.1", "new_user joined_after_ban", 30},
+		"next to the banned network":  {"new", 30 * day, 0, 5 * minute, "2001:db8:1:2::1", false, "2001:db8:1:3::1", "new_user joined_after_ban", 30},
+		"further away in IPv6":        {"new", 30 * day, 0, 5 * minute, "2001:db8:1:2::1", false, "2001:db8:9:3::1", "new_user joined_after_ban same_provider", 55},
 		"on a VPN list":               {"new", 30 * day, 0, 5 * minute, "10.0.6.1", false, "10.0.6.6", "new_user joined_after_ban", 30},
 		"only a scanner was banned":   {"new", 30 * day, 0, 5 * minute, "10.0.0.1", true, "10.0.9.9", "new_user", 5},
 		"regular user":                {"new", 30 * day, 2 * day, 5 * minute, "10.0.0.1", false, "10.0.9.9", "", 0},
@@ -41,7 +43,7 @@ func TestNewcomer(t *testing.T) {
 		"nobody known":                {"new", 0, 0, 5 * minute, "10.0.0.1", false, "10.0.9.9", "", 0},
 		"no client ID":                {"", 30 * day, 0, 5 * minute, "10.0.0.1", false, "10.0.9.9", "", 0},
 	}
-	providers, _, err := iplist.ParseProviders(strings.NewReader("10.0.0.0\t10.0.255.255\t1\tAL\tHome\n20.0.0.0\t20.0.0.255\t2\tAL\tOther\n"))
+	providers, _, err := iplist.ParseProviders(strings.NewReader("10.0.0.0\t10.0.255.255\t1\tAL\tHome\n20.0.0.0\t20.0.0.255\t2\tAL\tOther\n2001:db8::\t2001:db8:ffff:ffff:ffff:ffff:ffff:ffff\t3\tAL\tSix\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

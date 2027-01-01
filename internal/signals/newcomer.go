@@ -44,6 +44,7 @@ type SeenLookup interface {
 	FirstSeen(ctx context.Context, id identity.ClientID) (time.Time, error)
 	SeenSince(ctx context.Context) (time.Time, error)
 	UserBansSince(ctx context.Context, since time.Time) ([]store.Ban, error)
+	NearLookup
 }
 
 // Newcomer is a Collector that looks at users whose client ID is new:
@@ -93,6 +94,11 @@ func (c Newcomer) Collect(ctx context.Context, ev event.Event) ([]Signal, error)
 	}
 	if s, ok := joinedAfter(first, bans); ok {
 		sigs = append(sigs, s)
+	}
+	// Next to a banned network the provider is the same anyway, and
+	// counting it twice would block an honest new user.
+	if _, err := c.Store.BanNear(ctx, ev.IP); !errors.Is(err, store.ErrNotFound) {
+		return sigs, err
 	}
 	if s, ok := c.sameProvider(ev.IP, first, bans); ok {
 		sigs = append(sigs, s)
