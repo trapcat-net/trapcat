@@ -47,7 +47,8 @@ without the slash in the console of the server. [All commands](https://github.co
 Who may use them:
 
 - everybody with the right `command` in `server.cfg`, which `group.admin` usually has: `add_ace group.admin command allow`
-- or only with one command: `add_ace group.moderator command.tckick allow`
+- or only with one command: `add_ace group.moderator trapcat.tckick allow`. Write `trapcat.` here, not `command.`:
+  the server gives `command.tckick` to every player by itself. `trapcat.tc` is the whole panel, also its bans
 - the accounts under `commands: admins:` in the Trapcat config, written as `license:...`
 
 **`/tc` opens a panel** in the chat: who is online, which banned players came back, and all bans. Answer with a
@@ -87,7 +88,7 @@ Do not show players their score. It would help a banned one find out what to cha
 
 ## When Trapcat is down
 
-- Banned IPs stay out: the script has a copy of the ban list, updated every 30 seconds. It is lost when the server restarts.
+- Banned IPs stay out: the script has a copy of the ban list, updated every 30 seconds and after each ban. It is lost when the server restarts.
 - Everybody else gets in after at most 5 seconds, and is checked when Trapcat is back.
 - New bans wait and are sent when Trapcat is back. They are lost if the server restarts first.
 

@@ -21,6 +21,7 @@ local base = address:find('://', 1, true) and address or 'http://' .. address
 local players, gone, passed = {}, {}, {}
 local serials, session = 0, ''
 local bans, bansVersion = {}, '' -- a copy, for when Trapcat is down
+local listed = 0 -- when the copy was made; 0 makes a new one
 local waiting = {} -- bans that Trapcat does not have yet
 local working -- nil until the first answer
 
@@ -257,6 +258,7 @@ local function sendBans()
 		if not text and (status == 0 or status == 401 or status >= 500) then return end -- again later
 		table.remove(waiting, 1)
 		if text then
+			listed = 0
 			log(('Banned %s (%s).'):format(ban.name, ban.reason))
 		end
 		sendBans()
@@ -315,6 +317,16 @@ local function say(id, text)
 	end
 end
 
+-- isAdmin must not ask for 'command.tcban': the server gives that right to
+-- everybody as soon as the command is registered below.
+local function isAdmin(source, name)
+	for _, right in ipairs({ 'command', 'trapcat.' .. name }) do
+		local allowed = IsPlayerAceAllowed(tostring(source), right)
+		if allowed == true or allowed == 1 then return true end
+	end
+	return false
+end
+
 -- Commands. From the console of the server they need no rights.
 local function command(name)
 	RegisterCommand(name, function(source, _, raw)
@@ -322,14 +334,16 @@ local function command(name)
 		if source == 0 then
 			PerformHttpRequest(base .. '/v1/commands', function(status, text)
 				local answer = status == 200 and json.decode(text)
+				listed = 0
 				log(answer and answer.text or 'Trapcat does not answer (' .. tostring(status) .. ').')
 			end, 'POST', json.encode({ command = raw }), { ['Content-Type'] = 'application/json', Authorization = 'Bearer ' .. token })
 			return
 		end
 		local p = players[source]
 		if not p then return end
-		local admin = IsPlayerAceAllowed(tostring(source), 'command.' .. name) and 1 or 0
+		local admin = isAdmin(source, name) and 1 or 0
 		post('/v1/simple/command', { session = session, player = source, serial = p.serial, admin = admin, command = raw, utf8 = 1 }, function(text)
+			listed = 0
 			say(source, text or 'Trapcat does not answer.')
 		end)
 	end, false)
@@ -340,7 +354,7 @@ CreateThread(function()
 	if token == '' then
 		return log('NOT RUNNING: trapcat_token is not set. Add "exec trapcat.cfg" to server.cfg, above "ensure trapcat".')
 	end
-	local listed, busy = 0, false
+	local busy = false
 	while true do
 		if not busy then
 			busy = true

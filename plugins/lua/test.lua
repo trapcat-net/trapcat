@@ -41,7 +41,11 @@ function CreateThread(f) start(f) end
 function SetTimeout(ms, f) tasks[#tasks + 1] = { at = now + ms, f = function() start(f) end } end
 function GetConvar(name, default) return convars[name] or default end
 function AddEventHandler(name, f) handlers[name] = f end
-function RegisterCommand(name, f) commands[name] = f end
+local open = {} -- rights that everybody has
+function RegisterCommand(name, f, restricted)
+	commands[name] = f
+	if not restricted then open['command.' .. name] = true end -- as the real server does
+end
 function TriggerEvent(name, ...) if handlers[name] then handlers[name](...) end end
 function TriggerClientEvent(name, id, data)
 	assert(name == 'chat:addMessage')
@@ -60,7 +64,11 @@ function GetPlayerIdentifiers(id)
 	local p = who(id)
 	return p and { 'steam:1', 'license:' .. p.license, 'ip:' .. p.ip } or {}
 end
-function IsPlayerAceAllowed(id, what) return who(id).admin == true and what:find('^command%.tc') ~= nil end
+-- The real server answers with 1 or false.
+function IsPlayerAceAllowed(id, what)
+	local p = who(id)
+	return (open[what] or p.right == what or (p.right == 'command' and what:find('^command') ~= nil)) and 1 or false
+end
 json = {
 	encode = function(t) return ('{"command":"%s"}'):format(t.command) end,
 	decode = function(s) return { text = s:match('"text":"(.-)"') } end,
@@ -89,10 +97,10 @@ end
 
 local last = 0
 -- join returns why a player may not get in, or their number.
-local function join(name, ip, license, admin)
+local function join(name, ip, license, right)
 	last = last + 1
 	local old, result, steps = tostring(65536 + last), nil, {}
-	connecting[old] = { name = name, ip = ip, license = license, admin = admin }
+	connecting[old] = { name = name, ip = ip, license = license, right = right }
 	source = old
 	start(handlers.playerConnecting, name, nil, {
 		defer = function() steps[#steps + 1] = now end,
@@ -130,13 +138,22 @@ dofile(folder .. 'server.lua')
 run(3000)
 check('it connects', has(output, 'Connected.'))
 
-local boss = join('Boss', '192.0.2.1', 'boss', true)
+local boss = join('Boss', '192.0.2.1', 'boss', 'command')
 local tom = join('^1T\195\171m & Co', '192.0.2.7', 'aaa')
 check('honest players get in', type(boss) == 'number' and type(tom) == 'number', tom)
 run(3000)
 commands.tcban(tom, {}, 'tcban Boss')
 run(1000)
 check('only admins may use commands', has(chat, tom .. ' You may not use this command.'))
+check('and nobody was banned', online[tostring(boss)] ~= nil)
+local mod = join('Mod', '192.0.2.3', 'mod', 'trapcat.tcinfo')
+run(3000)
+commands.tckick(mod, {}, 'tckick ' .. tom)
+run(2000)
+check('a right for one command is only for that one', has(chat, mod .. ' You may not use this command.') and online[tostring(tom)] ~= nil)
+commands.tcinfo(mod, {}, 'tcinfo ' .. tom)
+run(1000)
+check('and works for it', has(chat, mod .. ' ') and has(chat, '192.0.2.7'))
 commands.tcinfo(boss, {}, 'tcinfo ' .. tom)
 run(1000)
 check('names keep their letters', has(chat, 'T\195\171m & Co'))

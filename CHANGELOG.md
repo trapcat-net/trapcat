@@ -4,7 +4,16 @@ Each release is a numbered build, from Build 1 on. Codenames span many builds: *
 
 ## Build 21 · Paw
 
-For websites and cloud servers, and the panel in more games.
+For websites and cloud servers, and the panel in more games. **If you use the script for servers in Lua, please update.**
+
+### Security
+
+- **Script for game servers in Lua (Build 19 and 20): every player could use the admin commands**, for example `/tcban`.
+  The game server gives the right `command.tcban` to everybody as soon as a script adds that command, and Trapcat took it
+  for the right of an admin. Now it asks for `command`, or for `trapcat.tcban` for a single command.
+  **To update:** run `trapcat install-script` again and restart the game server. If you gave somebody `command.tckick` or
+  similar, write `trapcat.tckick` instead. Then look through `trapcat bans` for bans that no admin made.
+  The scripts in Pawn and the plugin in Java do not have this mistake
 
 ### Features
 
@@ -17,6 +26,7 @@ For websites and cloud servers, and the panel in more games.
 ### Fixes
 
 - The log now also warns about a wrong token from scripts of game servers
+- Script in Lua: a new ban also counts right away if Trapcat stops, not only after 30 seconds
 
 ### Notes
 
