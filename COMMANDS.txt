@@ -22,8 +22,7 @@ PLAYERS ON YOUR SERVER
   In the game only admins can use them: server (RCON) admins, the accounts under
   commands: admins: in the config, players your gamemode calls TrapcatAdmin for, and
   on a server scripted in Lua those with the right "command", and on one with plugins in
-  Java operators and those with the permission "trapcat.command". On one with .amxx plugins
-  admins with the flag d, and for kick and cooldown the flag c.
+  Java operators and those with the permission "trapcat.command".
 
 
 Type everything below in a terminal on the computer that runs Trapcat.
@@ -82,10 +81,6 @@ FOR SCRIPTS IN LUA
 
 FOR PLUGINS IN JAVA
     ((net.trapcat.Trapcat) Bukkit.getPluginManager().getPlugin("Trapcat")).ban("Tom", "cheating", 7, "Admin1");
-                                    bans for 7 days, 0 is forever, and kicks
-
-FOR .AMXX PLUGINS, WITH trapcat.inc
-    trapcat_ban(id, "cheating", 7, "Admin1");
                                     bans for 7 days, 0 is forever, and kicks
 
 FOR SCRIPTS IN PAWN

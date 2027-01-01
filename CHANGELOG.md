@@ -4,12 +4,11 @@ Each release is a numbered build, from Build 1 on. Codenames span many builds: *
 
 ## Build 20 · Paw
 
-Plugins for two more kinds of game servers.
+A plugin for game servers in Java, and the result of a long security check. Please update.
 
 ### Features
 
 - **Plugin for game servers with plugins in Java:** checks players before they get in, follows the bans of the server's own `/ban`, and has the `/tcban` commands. `trapcat install-script` installs it. See [the guide](https://github.com/trapcat-net/trapcat/tree/main/plugins/java)
-- **Plugin for game servers with `.amxx` plugins:** checks players as they connect, follows the bans that admins make with commands and menus, and has the `tcban` commands. `trapcat install-script` installs it. See [the guide](https://github.com/trapcat-net/trapcat/tree/main/plugins/amxx)
 
 ### Changes
 
@@ -33,9 +32,8 @@ Plugins for two more kinds of game servers.
 
 ### Notes
 
-- The panel `/tc` is not in these plugins yet
-- Commands typed in the game and the ban menu were not tried yet with a real player on a server with `.amxx` plugins. Please [report](https://github.com/trapcat-net/trapcat/issues) what does not work
-- On servers that do not check accounts, both plugins work only with IP, name and signs such as a VPN, because anybody could use the account of somebody else
+- The panel `/tc` is not in this plugin yet
+- On servers that do not check accounts, the plugin works only with IP, name and signs such as a VPN, because anybody could use the account of somebody else
 - The database does not change
 
 ## Build 19 · Paw

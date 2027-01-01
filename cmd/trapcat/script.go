@@ -3,14 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 
-	"github.com/trapcat-net/trapcat/plugins/amxx"
 	"github.com/trapcat-net/trapcat/plugins/java"
 	"github.com/trapcat-net/trapcat/plugins/lua"
 	"github.com/trapcat-net/trapcat/plugins/pawn"
@@ -28,7 +25,7 @@ func cmdInstallScript(e env, args []string) error {
 	service := fs.String("service", "", "service name from the config (default: the first one)")
 	fs.Usage = usageOf(e, fs, "Usage: trapcat install-script [--service NAME] [--config FILE] DIR",
 		"DIR is the folder of a game server on this computer, scripted in Pawn or Lua,",
-		"or with plugins in Java or .amxx plugins.",
+		"or with plugins in Java.",
 		"For Lua it is the one with the folder resources in it, for Java the one with server.properties.")
 	cfg, pos, err := loadConfig(fs, path, args, 1)
 	if err != nil {
@@ -53,12 +50,9 @@ func cmdInstallScript(e env, args []string) error {
 	if exists(filepath.Join(dir, "resources")) {
 		return installLua(e, dir, addr, cfg.API.Token, svc.Name)
 	}
-	if found, _ := filepath.Glob(filepath.Join(dir, "*", "addons", "amxmodx", "plugins")); len(found) == 1 {
-		return installAMXX(e, filepath.Dir(found[0]), addr, cfg.API.Token, svc.Name)
-	}
 	scripts, settings := filepath.Join(dir, "filterscripts"), filepath.Join(dir, "scriptfiles")
 	if !exists(scripts) && !exists(settings) {
-		return fmt.Errorf("%s is not the folder of a game server that Trapcat has a script for: it has no filterscripts, no resources folder, no server.properties and no addons/amxmodx", dir)
+		return fmt.Errorf("%s is not the folder of a game server that Trapcat has a script for: it has no filterscripts, no resources folder and no server.properties", dir)
 	}
 	for _, d := range []string{scripts, settings} {
 		if err := os.MkdirAll(d, 0o755); err != nil { //nolint:gosec // G301: the game server's user must be able to read it
@@ -176,40 +170,6 @@ func installJava(e env, dir, addr, token, service string) error {
 	}
 	if runtime.GOOS != "windows" {
 		fmt.Fprintln(e.stdout, "If the game server runs as another user, give it that folder: chown -R USER", to)
-	}
-	fmt.Fprintln(e.stdout, "\nNow restart the game server.")
-	return nil
-}
-
-// installAMXX copies the plugin for game servers with .amxx plugins into
-// the folder of the program that runs them.
-func installAMXX(e env, dir, addr, token, service string) error {
-	files := map[string][]byte{
-		filepath.Join("plugins", "trapcat.amxx"):        amxx.Plugin,
-		filepath.Join("configs", "plugins-trapcat.ini"): []byte("trapcat.amxx\n"),
-	}
-	if include := filepath.Join("scripting", "include"); exists(filepath.Join(dir, include)) {
-		files[filepath.Join(include, "trapcat.inc")] = amxx.Include
-	}
-	for _, name := range slices.Sorted(maps.Keys(files)) {
-		to := filepath.Join(dir, name)
-		if err := os.WriteFile(to, files[name], 0o644); err != nil { //nolint:gosec // G306, G703: public files in the folder that the admin names
-			return err
-		}
-		fmt.Fprintln(e.stdout, "written:", to)
-	}
-	ini := filepath.Join(dir, "configs", "trapcat.ini")
-	text := fmt.Sprintf("; The settings of the Trapcat plugin. The token is a secret, so do not share this file.\naddress = %s\ntoken = %s\nservice = %s\n", addr, token, service)
-	switch err := writeNew(ini, text); {
-	case errors.Is(err, os.ErrExist):
-		fmt.Fprintln(e.stdout, "kept:   ", ini, "(delete it first if the address or token changed)")
-	case err != nil:
-		return err
-	default:
-		fmt.Fprintln(e.stdout, "written:", ini, "(it holds the token, so do not share it)")
-		if runtime.GOOS != "windows" {
-			fmt.Fprintln(e.stdout, "If the game server runs as another user, let it read that file: chown USER", ini)
-		}
 	}
 	fmt.Fprintln(e.stdout, "\nNow restart the game server.")
 	return nil

@@ -92,7 +92,7 @@ func cmdSetup(e env, args []string) error {
 	fmt.Fprintln(e.stdout, "written:", *path, "(it holds the API token, so do not share it)")
 	switch o.Use {
 	case config.UseGame:
-		fmt.Fprintln(e.stdout, "Next, for a game server scripted in Pawn or Lua, or with plugins in Java or .amxx plugins: trapcat install-script DIR")
+		fmt.Fprintln(e.stdout, "Next, for a game server scripted in Pawn or Lua, or with plugins in Java: trapcat install-script DIR")
 	case config.UseApp:
 		fmt.Fprintln(e.stdout, "Next, let your website or app ask Trapcat about each user: docs/api.md")
 	case config.UseServer:

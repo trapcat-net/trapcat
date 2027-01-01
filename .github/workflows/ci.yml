@@ -99,26 +99,6 @@ jobs:
           PATH="$JAVA_HOME_17_X64/bin:$PATH" make java
           cmp plugins/java/trapcat.jar "$RUNNER_TEMP/before.jar"
 
-  # And for the .amxx plugin.
-  amxx:
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Compile
-        run: |
-          curl -fsSL -o amxx.zip https://www.amxmodx.org/amxxdrop/1.10/amxmodx-1.10.0-git5491-base-windows.zip
-          echo "31187b0cfd06ef8b6a39a68fd3bfb0212d4806003d378e315ec41b3ebfe43947  amxx.zip" | sha256sum -c
-          7z x -oamxx amxx.zip > /dev/null
-          cd plugins/amxx
-          cp trapcat.amxx before.amxx
-          S=../../amxx/addons/amxmodx/scripting
-          $S/amxxpc.exe trapcat.sma -otrapcat.amxx -i$S/include | tee compile.log
-          if grep -iE "warning|error" compile.log; then exit 1; fi
-          cmp trapcat.amxx before.amxx
-
   # Builds the setup for Windows as the release does, then installs it for real.
   setup-build:
     runs-on: ubuntu-latest

@@ -114,11 +114,6 @@ New-Item -ItemType File "$game java\server.properties" | Out-Null
 & $exe install-script "$game java"
 Check 'and one with plugins in Java' { (Test-Path "$game java\plugins\trapcat.jar") -and (Get-Content -Raw "$game java\plugins\Trapcat\config.yml") -match (Token) }
 Remove-Item -Recurse "$game java"
-$amxx = "$game amxx\cstrike\addons\amxmodx"
-New-Item -ItemType Directory -Force "$amxx\plugins", "$amxx\configs" | Out-Null
-& $exe install-script "$game amxx"
-Check 'and one with .amxx plugins' { (Test-Path "$amxx\plugins\trapcat.amxx") -and (Get-Content -Raw "$amxx\configs\trapcat.ini") -match (Token) }
-Remove-Item -Recurse "$game amxx"
 Check 'a game server does not change the firewall' { -not (Get-Service 'Trapcat Firewall' -ErrorAction SilentlyContinue) }
 Check 'the port is the one chosen' { (Get-Content -Raw "$data\config.yaml") -match 'port: 40001' -and (Ask 'bans').use -eq 'game' } 15
 Uninstall

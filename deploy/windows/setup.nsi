@@ -314,7 +314,7 @@ Function PartsPage
     Pop $0
     StrCpy $2 22
     ${If} $Use == game
-      ${NSD_CreateLabel} 0 22u 100% 18u "Folder of your game server, if it is on this computer: in Pawn or Lua, or with plugins in Java or .amxx plugins. Setup copies the ready-made script into it. Leave it empty if you are not sure."
+      ${NSD_CreateLabel} 0 22u 100% 18u "Folder of your game server, if it is on this computer: in Pawn or Lua, or with plugins in Java. Setup copies the ready-made script into it. Leave it empty if you are not sure."
       Pop $0
       ${NSD_CreateDirRequest} 0 43u 230u 12u $Script
       Pop $ScriptBox
@@ -427,8 +427,7 @@ Function PartsPageLeave
     ${AndIfNot} ${FileExists} "$Script\scriptfiles\*.*"
     ${AndIfNot} ${FileExists} "$Script\resources\*.*"
     ${AndIfNot} ${FileExists} "$Script\server.properties"
-    ${AndIfNot} ${FileExists} "$Script\cstrike\addons\amxmodx\*.*"
-      MessageBox MB_ICONEXCLAMATION "Trapcat has no script for the game server in this folder: it has no filterscripts, no resources folder, no server.properties and no addons\amxmodx. Pick another one, or leave it empty."
+      MessageBox MB_ICONEXCLAMATION "Trapcat has no script for the game server in this folder: it has no filterscripts, no resources folder and no server.properties. Pick another one, or leave it empty."
       Abort
     ${EndIf}
   ${EndIf}
