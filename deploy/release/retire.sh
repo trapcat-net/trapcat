@@ -22,12 +22,18 @@ mark="**This is an old build, without downloads.**"
 for tag in $(gh release list --limit 1000 --json tagName --jq '.[].tagName'); do
 	n="${tag#build-}"
 	[[ "$n" =~ ^[1-9][0-9]*$ ]] && ((n < new)) || continue
-	mapfile -t files < <(gh release view "$tag" --json assets --jq '.assets[].name')
-	echo "$tag: ${#files[@]} files"
-	[ -z "${DRY_RUN:-}" ] || continue
-	for file in "${files[@]}"; do
-		gh release delete-asset "$tag" "$file" --yes
+	# GitHub sometimes answers with an error, so look again what is left.
+	for try in 1 2 3 4 5; do
+		names="$(gh release view "$tag" --json assets --jq '.assets[].name')" || { names=unknown; sleep 5; continue; }
+		[ "$try" != 1 ] || echo "$tag: $(grep -c . <<< "$names" || true) files"
+		[ -n "$names" ] && [ -z "${DRY_RUN:-}" ] || break
+		while read -r file; do
+			gh release delete-asset "$tag" "$file" --yes < /dev/null || sleep 5
+		done <<< "$names"
+		names="left"
 	done
+	[ -z "${DRY_RUN:-}" ] || continue
+	[ -z "$names" ] || { echo "$tag still has files. Run this again."; exit 1; }
 	gh release view "$tag" --json body --jq .body > "$dir/notes.md"
 	if ! grep -qF "$mark" "$dir/notes.md"; then
 		{
