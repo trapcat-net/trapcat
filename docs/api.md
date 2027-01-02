@@ -105,7 +105,7 @@ to appeal, and it says nothing about the reasons. The admin looks it up with
 
 ### Ready-made files
 
-For PHP, Node.js and nginx you need no code of your own: see [plugins/web](https://github.com/trapcat-net/trapcat/tree/main/plugins/web).
+For PHP, Node.js, Python and nginx you need no code of your own: see [plugins/web](https://github.com/trapcat-net/trapcat/tree/main/plugins/web).
 
 ### Errors
 

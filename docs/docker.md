@@ -18,7 +18,7 @@ without root, and downloads the VPN lists once a day by itself.
    docker compose exec trapcat grep token: /data/config.yaml
    ```
 
-3. Your app reaches Trapcat at `trapcat:8787`. For nginx, PHP and Node.js there are
+3. Your app reaches Trapcat at `trapcat:8787`. For nginx, PHP, Node.js and Python there are
    [ready-made files](https://github.com/trapcat-net/trapcat/tree/main/plugins/web), for everything else the [API](https://github.com/trapcat-net/trapcat/blob/main/docs/api.md).
 
 Commands work as everywhere:

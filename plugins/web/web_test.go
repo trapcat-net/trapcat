@@ -17,9 +17,12 @@ import (
 
 // TestFiles runs each file against a real agent.
 func TestFiles(t *testing.T) {
-	for program, script := range map[string]string{"php": "test.php", "node": "test.mjs"} {
+	for program, script := range map[string]string{"php": "test.php", "node": "test.mjs", "python": "test.py"} {
 		t.Run(program, func(t *testing.T) {
 			path, err := exec.LookPath(program)
+			if err != nil && program == "python" {
+				path, err = exec.LookPath("python3")
+			}
 			if err != nil {
 				if os.Getenv("TRAPCAT_WEB_TEST") != "" {
 					t.Fatal(program, " is needed")
@@ -38,7 +41,9 @@ func TestFiles(t *testing.T) {
 			const token = "0123456789abcdef&=%+0123456789abcdef"
 			srv := httptest.NewServer((&api.Server{Judge: a, Store: a.Store, Services: a.Services, Token: token, Log: a.Log}).Handler())
 			defer srv.Close()
-			out, err := exec.CommandContext(t.Context(), path, script, strings.TrimPrefix(srv.URL, "http://"), token).CombinedOutput() //nolint:gosec // G204: php or node
+			cmd := exec.CommandContext(t.Context(), path, script, strings.TrimPrefix(srv.URL, "http://"), token) //nolint:gosec // G204: one of the three above
+			cmd.Env = append(os.Environ(), "PYTHONDONTWRITEBYTECODE=1")
+			out, err := cmd.CombinedOutput()
 			t.Logf("%s", out)
 			if err != nil || !strings.Contains(string(out), "everything works") {
 				t.Fatal("it does not work: ", err)

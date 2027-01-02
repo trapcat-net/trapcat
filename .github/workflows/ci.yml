@@ -70,7 +70,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: PHP and Node.js
+      - name: PHP, Node.js and Python
         run: go test -v ./plugins/web
         env:
           TRAPCAT_WEB_TEST: "1"

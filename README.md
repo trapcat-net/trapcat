@@ -16,7 +16,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-blue">
 </p>
 
-> 🚧 **Work in progress.** Risk scoring, bans by IP, name and client ID, VPN / datacenter / Tor detection and a local API for your service work today. Ready-made files connect websites in PHP and Node.js, sites behind nginx, and game servers scripted in Pawn or Lua, or with plugins in Java, and Trapcat also reads the bans you make there.
+> 🚧 **Work in progress.** Risk scoring, bans by IP, name and client ID, VPN / datacenter / Tor detection and a local API for your service work today. Ready-made files connect websites in PHP, Node.js and Python, sites behind nginx, and game servers scripted in Pawn or Lua, or with plugins in Java, and Trapcat also reads the bans you make there.
 
 ## Why Trapcat?
 
@@ -304,7 +304,7 @@ $ curl -s http://127.0.0.1:8787/v1/connections \
 
 It works from any language that can send an HTTP request. Your service can also ban users with `POST /v1/bans`. See [docs/api.md](docs/api.md) for the details.
 
-**Websites in PHP or Node.js** copy one file and ask at the login. A banned account is recognized from any IP:
+**Websites in PHP, Node.js or Python** copy one file and ask at the login. A banned account is recognized from any IP:
 
 ```php
 $result = $trapcat->check(Trapcat::visitorIp(), $user['name'], $user['id']);
@@ -354,7 +354,7 @@ internal/wire/      JSON types of the API
 internal/version/   version and build information
 internal/watch/     alerts when the agent stops answering
 configs/            example configuration
-plugins/web/        for websites: PHP, Node.js and nginx
+plugins/web/        for websites: PHP, Node.js, Python and nginx
 plugins/java/       plugin for game servers with plugins in Java
 plugins/lua/        script for game servers scripted in Lua
 plugins/pawn/       include and filterscript for game servers scripted in Pawn
@@ -389,7 +389,7 @@ assets/             logo and wordmark
 - [x] Bans that block on the firewall, on Linux and Windows
 - [x] Script for game servers scripted in Lua
 - [x] Plugin for game servers with plugins in Java
-- [x] Ready-made files for websites in PHP and Node.js and for nginx, and a container
+- [x] Ready-made files for websites in PHP, Node.js and Python and for nginx, and a container
 - [ ] TCP/IP fingerprinting
 - [ ] Integrations for more multiplayer game platforms
 - [ ] eBPF/XDP blocking, Helm chart
