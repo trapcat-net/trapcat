@@ -12,6 +12,7 @@ Each release is a numbered build, from Build 1 on. Codenames span many builds: *
 
 ### Notes
 
+- The license is still AGPL-3.0. At its end it now says in plain words what you may do, and that other apps may not use the name or logo of Trapcat
 - The database does not change
 
 ## Build 21 · Paw

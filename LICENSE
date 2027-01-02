@@ -1,3 +1,9 @@
+------------------------------------------------------------------------------
+
+Copyright (C) 2026-2027 Andi and the Trapcat contributors
+
+------------------------------------------------------------------------------
+
                     GNU AFFERO GENERAL PUBLIC LICENSE
                        Version 3, 19 November 2007
 
@@ -659,3 +665,29 @@ specific requirements.
 if any, to sign a "copyright disclaimer" for the program, if necessary.
 For more information on this, and how to apply and follow the GNU AGPL, see
 <https://www.gnu.org/licenses/>.
+
+------------------------------------------------------------------------------
+
+ TTTTTTTTTT RRRRRRRRR    AAAAAA   PPPPPPPPP   CCCCCCCCC   AAAAAA   TTTTTTTTTT
+ TTT::::TTT R::RRRR::R  A::AA::A  P::PPPP::P C::CCCCCCC  A::AA::A  TTT::::TTT
+    T::T    R::R  R::R A::A  A::A P::P  P::P C::C       A::A  A::A    T::T
+    T::T    R::RRRR::R A::AAAA::A P::PPPP::P C::C       A::AAAA::A    T::T
+    T::T    R:::::::R  A::::::::A P:::::::P  C::C       A::::::::A    T::T
+    T::T    R::R  R::R A::A  A::A P::P       C::CCCCCCC A::A  A::A    T::T
+    TTTT    RRRR  RRRR AAAA  AAAA PPPP        CCCCCCCCC AAAA  AAAA    TTTT
+
+                  B A N N E D   U S E R S   S T A Y   O U T
+
+------------------------------------------------------------------------------
+
+YOU MAY use Trapcat for free, for yourself, your server or your company.
+YOU MAY change it, share it, and build a similar app from it. If you share
+that app or let others use it over a network, its source code must be open
+under this same license.
+YOU MAY NOT USE "TRAPCAT" OR ITS LOGO AS THE NAME OR LOGO OF YOUR APP.
+Saying that your app is based on Trapcat is fine.
+
+The lines about the name and logo are an additional term under section 7(e)
+of the license above. The rest is a short summary; the license itself counts.
+
+------------------------------------------------------------------------------

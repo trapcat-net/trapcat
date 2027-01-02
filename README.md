@@ -405,4 +405,18 @@ Found a vulnerability? Please report it privately, see [SECURITY.md](SECURITY.md
 
 ## License
 
-[AGPL-3.0](LICENSE)
+```
+ TTTTTTTTTT RRRRRRRRR    AAAAAA   PPPPPPPPP   CCCCCCCCC   AAAAAA   TTTTTTTTTT
+ TTT::::TTT R::RRRR::R  A::AA::A  P::PPPP::P C::CCCCCCC  A::AA::A  TTT::::TTT
+    T::T    R::R  R::R A::A  A::A P::P  P::P C::C       A::A  A::A    T::T
+    T::T    R::RRRR::R A::AAAA::A P::PPPP::P C::C       A::AAAA::A    T::T
+    T::T    R:::::::R  A::::::::A P:::::::P  C::C       A::::::::A    T::T
+    T::T    R::R  R::R A::A  A::A P::P       C::CCCCCCC A::A  A::A    T::T
+    TTTT    RRRR  RRRR AAAA  AAAA PPPP        CCCCCCCCC AAAA  AAAA    TTTT
+```
+
+[AGPL-3.0](LICENSE). In short:
+
+- **You may** use Trapcat for free, for yourself, your server or your company.
+- **You may** change it, share it, and build a similar app from it. If you share that app or let others use it over a network, its source code must be open under the same license.
+- **You may not** use "Trapcat" or its logo as the name or logo of your app. Saying that it is based on Trapcat is fine.
