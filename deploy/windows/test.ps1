@@ -68,6 +68,19 @@ Check 'the window knows it' { $f = (Ask 'bans').firewall; $f.blocked -eq 3 -and 
 Set-NetFirewallProfile -Profile Public -Enabled False
 Check 'the window says when Windows has its firewall off' { (Ask 'bans').firewall.problem -match 'turned off' } 40
 Set-NetFirewallProfile -Profile Public -Enabled True
+
+# As in docs/backup.md.
+& $exe backup "$env:TEMP\trapcat-copy.db"
+& $exe unban 203.0.113.7
+Check 'the ban is gone' { (Blocked) -notcontains '203.0.113.7' } 20
+& $exe service stop
+Remove-Item "$data\trapcat.db-wal", "$data\trapcat.db-shm" -ErrorAction SilentlyContinue
+Copy-Item "$env:TEMP\trapcat-copy.db" "$data\trapcat.db" -Force
+Remove-Item "$env:TEMP\trapcat-copy.db"
+& $exe service install
+Check 'a copy brings the ban back' { (Ask 'bans').bans.ip -contains '203.0.113.7' } 20
+Check 'and it blocks again' { (Blocked) -contains '203.0.113.7' } 20
+Check 'other users cannot read the copied data' { -not (Open "$data\trapcat.db") }
 Check 'and when it is on again' { -not (Ask 'bans').firewall.problem } 40
 & $exe unban 203.0.113.8
 & $exe unban 198.51.100.9

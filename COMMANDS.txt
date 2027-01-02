@@ -59,6 +59,7 @@ BANS
                                     ban with everything you know, so that Trapcat
                                     recognizes the player on a new IP
   trapcat unban IP                  lift a ban
+  trapcat backup FILE               copy the bans and all other data to a new file
 
 BLOCKED BY MISTAKE
   trapcat appeal CODE               who has this appeal code, and why they were blocked

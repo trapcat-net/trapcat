@@ -84,6 +84,7 @@ The example config stores its data in `/var/lib/trapcat/`. For local testing, po
 | `trapcat ban IP [--name NAME] [--client-id ID] [--reason TEXT] [--for 7d]` | Ban a user, forever or for a while |
 | `trapcat unban IP` | Lift a ban |
 | `trapcat bans` | List active bans |
+| `trapcat backup FILE` | Copy the bans and all other data to a new file, also [to move to another server](docs/backup.md) |
 | `trapcat appeal CODE` | Show why the user with this appeal code was blocked |
 | `trapcat trust CODE [--note TEXT]` | Let this user in from now on |
 | `trapcat trust --client-id ID [--name NAME] [--note TEXT]` | The same for a user who was not blocked |

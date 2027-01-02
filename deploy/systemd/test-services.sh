@@ -35,5 +35,17 @@ check "other users cannot read the data" private
 check "the lists are downloaded" systemctl start trapcat-lists
 check "and are not empty" sh -c 'ls /var/lib/trapcat/lists/*'
 check "nothing crashed" systemctl is-active trapcat trapcat-firewall
+
+# As in docs/backup.md.
+ask backup /root/trapcat-copy.db
+check "only root reads the copy" sh -c '[ "$(stat -c %a /root/trapcat-copy.db)" = 600 ]'
+ask unban 203.0.113.7
+systemctl stop trapcat-firewall trapcat
+rm -f /var/lib/trapcat/trapcat.db-wal /var/lib/trapcat/trapcat.db-shm
+install -m 600 /root/trapcat-copy.db /var/lib/trapcat/trapcat.db
+systemctl start trapcat trapcat-firewall
+check "the API answers with the copy" curl -fsS http://127.0.0.1:8787/v1/health
+check "the ban is back" sh -c 'trapcat bans --config /etc/trapcat/config.yaml | grep -q 203.0.113.7'
+check "and blocks again" blocks
 systemctl stop trapcat-firewall trapcat
 echo "everything works"

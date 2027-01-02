@@ -35,5 +35,5 @@ docker compose exec trapcat trapcat ban 203.0.113.7 --name Tom --reason spam
 - **Send the visitor's IP.** Inside Docker everybody seems to come from an address such as `172.18.0.1`. Trapcat writes a
   warning in its log when it gets such an IP. See [behind a proxy](https://github.com/trapcat-net/trapcat/blob/main/docs/api.md#post-v1connections).
 - To change settings, edit `/data/config.yaml` and restart the container: `docker compose exec trapcat vi /data/config.yaml`.
-- Bans, lists and settings are in the volume `trapcat`. Back it up, and do not delete it with `docker compose down -v`.
+- Bans, lists and settings are in the volume `trapcat`. [Back it up](https://github.com/trapcat-net/trapcat/blob/main/docs/backup.md), and do not delete it with `docker compose down -v`.
 - [Blocking on the firewall](https://github.com/trapcat-net/trapcat/blob/main/docs/firewall.md) does not work from a container. Install Trapcat on the server itself for that.

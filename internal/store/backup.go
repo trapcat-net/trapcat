@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -46,6 +48,27 @@ func backup(ctx context.Context, db *sql.DB, path string, version int) error {
 		if copied, readErr := fileVersion(ctx, target); readErr != nil || copied != version {
 			return err
 		}
+	}
+	return nil
+}
+
+// BackupTo copies the database to a new file, also while others use it.
+func (s *SQLite) BackupTo(ctx context.Context, target string) error {
+	// Made here, so that only this user can read it and nothing is replaced.
+	f, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // G304: the admin names the file
+	if errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("%s already exists; choose another name", target)
+	}
+	if err != nil {
+		return err
+	}
+	err = f.Close()
+	if err == nil {
+		_, err = s.db.ExecContext(ctx, `VACUUM INTO ?`, target)
+	}
+	if err != nil {
+		_ = os.Remove(target) // half a copy is worse than none
+		return fmt.Errorf("copy the database: %w", err)
 	}
 	return nil
 }

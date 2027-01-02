@@ -8,6 +8,7 @@ Each release is a numbered build, from Build 1 on. Codenames span many builds: *
 
 - **IPv6 next to a ban:** many homes have 256 networks to switch between. Somebody who comes from the same block as a banned user is now flagged if something else fits too, such as a similar name or a new account right after the ban. The address alone does nothing, because some providers share a block between homes
 - **Websites in Python:** one file to copy, for Django, Flask, FastAPI and others. See [the guide](https://github.com/trapcat-net/trapcat/tree/main/plugins/web#python)
+- **`trapcat backup FILE`** copies all bans and other data while Trapcat runs, for safety or to move to another server. See [docs/backup.md](https://github.com/trapcat-net/trapcat/blob/main/docs/backup.md)
 
 ### Notes
 

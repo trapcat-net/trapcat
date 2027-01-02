@@ -34,6 +34,7 @@ Usage:
                                          ban a user (forever unless --for)
   trapcat unban IP                       lift a ban
   trapcat bans                           list active bans
+  trapcat backup FILE                    copy the bans and all other data to a new file
   trapcat appeal CODE                    show why the user with this appeal code was blocked
   trapcat trust CODE [--note TEXT]       let this user in from now on
   trapcat trust --client-id ID [--name NAME] [--note TEXT]
@@ -107,6 +108,8 @@ func cli(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = cmdUnban(ctx, e, args[1:])
 	case "bans":
 		err = cmdBans(ctx, e, args[1:])
+	case "backup":
+		err = cmdBackup(ctx, e, args[1:])
 	case "appeal":
 		err = cmdAppeal(ctx, e, args[1:])
 	case "trust":

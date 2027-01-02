@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"testing"
@@ -124,5 +126,46 @@ func TestOldBackupsAreDeleted(t *testing.T) {
 	}
 	if _, err := os.Stat(path); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Another process writes while the database is copied.
+func TestBackupToWhileInUse(t *testing.T) {
+	dir := t.TempDir()
+	busy, s := open(t, filepath.Join(dir, "trapcat.db")), open(t, filepath.Join(dir, "trapcat.db"))
+	if err := busy.AddBan(ctx, Ban{IP: ip1, Names: []string{"Tom"}}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error)
+	go func() {
+		var err error
+		for i := 0; i < 200 && err == nil; i++ {
+			err = busy.AddBan(ctx, Ban{IP: netip.AddrFrom4([4]byte{198, 51, 100, byte(i)})})
+		}
+		done <- err
+	}()
+	for i := range 5 {
+		target := filepath.Join(dir, fmt.Sprintf("copy%d.db", i))
+		if err := s.BackupTo(ctx, target); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := open(t, target).Ban(ctx, ip1); err != nil || len(b.Names) != 1 {
+			t.Errorf("copy %d: %+v %v", i, b, err)
+		}
+	}
+	if err := <-done; err != nil {
+		t.Errorf("writing during the copy: %v", err)
+	}
+	if err := s.BackupTo(ctx, filepath.Join(dir, "copy0.db")); err == nil {
+		t.Error("an existing file must not be replaced")
+	}
+	failed := filepath.Join(dir, "failed.db")
+	stopped, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := s.BackupTo(stopped, failed); err == nil {
+		t.Error("it should have failed")
+	}
+	if _, err := os.Stat(failed); err == nil {
+		t.Error("half a copy is left")
 	}
 }

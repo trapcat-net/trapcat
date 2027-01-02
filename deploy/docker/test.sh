@@ -38,4 +38,14 @@ echo "ok    it stops when asked"
 docker rm "$name" >/dev/null; start
 check "bans and token stay with a new container" banned
 check "and the token is the same" answers
+
+# As in docs/backup.md.
+ask backup /data/copy.db
+copy=$(mktemp); docker cp "$name:/data/copy.db" "$copy" >/dev/null
+ask unban 203.0.113.7
+docker rm -f "$name" >/dev/null
+docker run --rm -i -v "$name:/data" "$name" sh -c 'rm -f /data/trapcat.db-wal /data/trapcat.db-shm; cat > /data/trapcat.db' < "$copy"
+rm -f "$copy"; start
+check "it runs with the copy" curl -fsS http://127.0.0.1:28787/v1/health
+check "the ban is back" banned
 echo "everything works"

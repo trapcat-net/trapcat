@@ -51,6 +51,7 @@ archives:
       - docs/docker.md
       - docs/windows.md
       - docs/server-bans.md
+      - docs/backup.md
       - CHANGELOG.md
       - configs/trapcat.example.yaml
       - deploy/systemd/trapcat.service
